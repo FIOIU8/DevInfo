@@ -41,11 +41,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
-
-    // Miuix
-    implementation(libs.miuix.ui)
-    implementation(libs.miuix.preference)
-    implementation(libs.miuix.blur)
+    implementation(libs.android.liquid.glass)
 
     // Lifecycle
     implementation(libs.androidx.lifecycle.runtime.compose)

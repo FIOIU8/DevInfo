@@ -1,14 +1,12 @@
 package com.fioiu8.devinfo.feature.main
 
 import androidx.compose.runtime.mutableStateListOf
+import com.fioiu8.devinfo.core.model.HardwareDetailPage
 import com.fioiu8.devinfo.core.model.InfoCategory
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import top.yukonga.miuix.kmp.nav.core.NavController
-import top.yukonga.miuix.kmp.nav.core.NavKey
 
 class MainNavigatorTest {
 
@@ -64,7 +62,19 @@ class MainNavigatorTest {
         navigator.openDetails(InfoCategory.NETWORK)
 
         assertEquals(2, navigator.backStack.size)
-        assertEquals(MainRoute.Details(InfoCategory.NETWORK.name), navigator.currentRoute)
+        assertEquals(MainRoute.Details("BATTERY_NETWORK"), navigator.currentRoute)
+    }
+
+    @Test
+    fun `settings action pushes settings and back returns to the previous page`() {
+        val navigator = navigator()
+        navigator.openDetails(InfoCategory.DISPLAY)
+
+        navigator.openSettings()
+
+        assertEquals(MainRoute.Settings, navigator.currentRoute)
+        assertTrue(navigator.pop())
+        assertEquals(MainRoute.Details("DISPLAY"), navigator.currentRoute)
     }
 
     @Test
@@ -78,36 +88,29 @@ class MainNavigatorTest {
     }
 
     @Test
-    fun `invalid detail category falls back safely`() {
+    fun `invalid detail page falls back safely`() {
         val navigator = navigator()
         val route = MainRoute.Details("unknown-category")
 
-        assertEquals(InfoCategory.DEVICE, navigator.detailsCategory(route))
+        assertEquals(HardwareDetailPage.DEVICE, navigator.detailsPage(route))
     }
 
     @Test
-    fun `routes round trip through serialization`() {
-        val route = MainRoute.Details(InfoCategory.NETWORK.name)
-        val json = Json
+    fun `routes round trip through save keys`() {
+        val routes = listOf(
+            MainRoute.Overview,
+            MainRoute.Details("BATTERY_NETWORK"),
+            MainRoute.Settings,
+            MainRoute.ThemeSettings,
+            MainRoute.About,
+            MainRoute.RootHelp,
+        )
 
-        val encoded = json.encodeToString(MainRoute.serializer(), route)
-        val restored = json.decodeFromString(MainRoute.serializer(), encoded)
+        val restored = routes.map(MainRoute::toSavedKey).mapNotNull(::mainRouteFromSavedKey)
 
-        assertEquals(route, restored)
+        assertEquals(routes, restored)
     }
 
-    @Test
-    fun `root help route round trips through serialization`() {
-        val json = Json
-
-        val encoded = json.encodeToString(MainRoute.serializer(), MainRoute.RootHelp)
-        val restored = json.decodeFromString(MainRoute.serializer(), encoded)
-
-        assertEquals(MainRoute.RootHelp, restored)
-    }
-
-    private fun navigator(): MainNavigator {
-        val stack = mutableStateListOf<NavKey>(MainRoute.Overview)
-        return MainNavigator(NavController(stack))
-    }
+    private fun navigator(): MainNavigator =
+        MainNavigator(mutableStateListOf(MainRoute.Overview))
 }
