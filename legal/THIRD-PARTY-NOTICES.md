@@ -63,3 +63,11 @@ the KernelSU manager interface. Earlier releases (v1.3.4 through v1.4.3) contain
 adapted from [KernelSU-Style-UI-Kit](https://github.com/chenaizhang/KernelSU-Style-UI-Kit)
 under GPL-3.0; those portions were replaced with independent implementations before the
 project returned to the MIT License. No GPL-licensed code remains in the current tree.
+
+## nsh edition (`nsh/`)
+
+The Native Shell rewrite lives in `nsh/` and keeps its own dependency record in
+`nsh/legal/THIRD-PARTY-NOTICES.md`. Its runtime adds Native Shell (Apache-2.0),
+`sysinfo` (MIT), `serde`/`serde_json` (MIT OR Apache-2.0) and, on Linux, the
+dynamically linked GTK 4 (LGPL-2.1-or-later). No GPL or AGPL code is included, and
+the OAID vendor SDKs are not part of this edition.

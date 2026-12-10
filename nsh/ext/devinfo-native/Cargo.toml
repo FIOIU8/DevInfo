@@ -1,0 +1,26 @@
+[package]
+name = "devinfo-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.8.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sysinfo = "0.40"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+# Workaround for nsh 0.8.1: the Android runtime builds quickjs-jit-stdlib
+# without its `url` feature while its llrt_url module still imports `url`.
+# Enabling the feature here unifies it into the runtime's dependency graph.
+quickjs-jit-stdlib = { version = "=0.14.2", default-features = false, features = ["url"] }

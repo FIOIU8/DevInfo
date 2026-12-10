@@ -1,0 +1,17 @@
+{
+  "cssVars": {
+    "theme": {
+      "radius": "0.75rem"
+    },
+    "light": {
+      "primary": "#0f766e",
+      "primary-foreground": "#ffffff",
+      "ring": "#0f766e"
+    },
+    "dark": {
+      "primary": "#2dd4bf",
+      "primary-foreground": "#042f2e",
+      "ring": "#2dd4bf"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "DevInfo",
+  "id": "com.fioiu8.devinfo.nsh",
+  "version": "2.0.0-nsh.1",
+  "build": 1,
+  "nsh": "=0.8.1",
+  "appearance": "system",
+  "theme": "theme.json",
+  "dependencies": {
+    "devinfo-native": {
+      "path": "ext/devinfo-native",
+      "targets": ["android", "windows", "linux", "macos", "ios"]
+    }
+  },
+  "resolve": {
+    "alias": {
+      "devinfo-native": "./src/services/web-native.ts"
+    }
+  }
+}
