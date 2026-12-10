@@ -18,7 +18,6 @@ export type SectionId =
 export interface SectionDef {
   id: SectionId;
   label: string;
-  glyph: string;
 }
 
 export interface InfoItem {

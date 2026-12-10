@@ -3,6 +3,7 @@ import { t, type MessageKey } from "../i18n";
 import { nativeLive, type NativeLive } from "../services/native";
 import { route } from "../shell/route";
 import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
 import { MetricBar } from "../ui/MetricBar";
 import { PageHeader } from "../ui/PageHeader";
 import { Segmented } from "../ui/Segmented";
@@ -81,8 +82,9 @@ export function LivePage() {
               if (next) clearTimer();
               else resumeSampling();
             }}
-            class={paused() ? "rounded-lg bg-primary px-3 py-2" : "rounded-lg border border-border px-3 py-2"}
+            class={paused() ? "flex-row items-center gap-1.5 rounded-xl bg-primary px-3 py-2" : "flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2"}
           >
+            <Icon name={paused() ? "play" : "pause"} size={14} tone={paused() ? "onPrimary" : "foreground"} />
             <Text class={paused() ? "text-sm text-primary-foreground" : "text-sm text-foreground"}>
               {paused() ? t("resume") : t("pause")}
             </Text>
@@ -137,8 +139,9 @@ export function LivePage() {
             clearTimer();
             sampleOnce();
           }}
-          class="self-start rounded-lg border border-border px-3 py-2"
+          class="flex-row items-center gap-1.5 self-start rounded-xl border border-border bg-card px-3 py-2"
         >
+          <Icon name="refresh" size={14} tone="foreground" />
           <Text class="text-sm text-foreground">{t("refreshSample")}</Text>
         </View>
         {sampleError() ? <Text class="text-sm text-muted-foreground">{sampleError()}</Text> : null}

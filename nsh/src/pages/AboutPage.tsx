@@ -2,6 +2,7 @@ import { appInfo, openUrl, platform, Text, View } from "nsh";
 import { t } from "../i18n";
 import { Card } from "../ui/Card";
 import { Fact } from "../ui/Fact";
+import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/PageHeader";
 
 export function AboutPage() {
@@ -36,10 +37,10 @@ export function AboutPage() {
         testID="about-source"
         role="button"
         onPress={() => void openUrl("https://github.com/FIOIU8/DevInfo")}
-        class="flex-row items-center justify-between rounded-xl border border-border bg-card p-4"
+        class="flex-row items-center justify-between rounded-2xl border border-border bg-card p-4"
       >
         <Text class="text-sm text-foreground">{t("openSource")}</Text>
-        <Text class="text-sm text-muted-foreground">↗</Text>
+        <Icon name="chevron" size={16} tone="muted" />
       </View>
     </View>
   );

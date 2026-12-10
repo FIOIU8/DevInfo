@@ -12,6 +12,7 @@ import {
   snapshotLoading,
 } from "../services/device-store";
 import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
 import { InfoRow } from "../ui/InfoRow";
 import { MetricBar } from "../ui/MetricBar";
 import { PageHeader } from "../ui/PageHeader";
@@ -46,8 +47,9 @@ export function OverviewPage() {
             testID="overview-refresh"
             role="button"
             onPress={() => void refreshSnapshot()}
-            class="rounded-lg border border-border px-3 py-2"
+            class="flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2"
           >
+            <Icon name="refresh" size={15} tone="foreground" />
             <Text class="text-sm text-foreground">{snapshotLoading() ? t("loading") : t("refreshSample")}</Text>
           </View>
         }
@@ -55,7 +57,7 @@ export function OverviewPage() {
 
       <Card>
         <View class="flex-row items-center gap-3">
-          <View class="h-12 w-12 items-center justify-center rounded-xl bg-primary">
+          <View class="h-12 w-12 items-center justify-center rounded-2xl bg-primary">
             <Text class="text-lg font-semibold text-primary-foreground">D</Text>
           </View>
           <View class="flex-1 gap-1">
@@ -68,7 +70,7 @@ export function OverviewPage() {
 
       <View class="flex-row flex-wrap gap-3">
         {metrics().map((metric) => (
-          <View style={{ flexBasis: 220, flexGrow: 1 }}>
+          <View style={{ flexBasis: 210, flexGrow: 1 }}>
             <Card>
               <MetricBar label={metric.label} percent={metric.percent} detail={metric.detail} />
             </Card>
@@ -87,10 +89,9 @@ export function OverviewPage() {
       <Card title={t("sectionsTitle")} subtitle={t("sectionsNote")}>
         <View class="flex-row flex-wrap gap-2">
           {sections().map((section) => (
-            <View class="flex-row items-center gap-2 rounded-full border border-border px-3 py-1">
-              <Text class="text-xs text-muted-foreground">{section.glyph}</Text>
-              <Text class="text-xs text-foreground">{section.label}</Text>
-              <Text class="text-xs text-muted-foreground">{countIn(section.id)}</Text>
+            <View class="flex-row items-center gap-2 rounded-lg border border-border px-2.5 py-1">
+              <Text class="text-xs text-muted-foreground">{section.label}</Text>
+              <Text class="text-xs font-medium text-foreground">{countIn(section.id)}</Text>
             </View>
           ))}
         </View>

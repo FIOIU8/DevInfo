@@ -13,15 +13,19 @@ import { Segmented } from "../ui/Segmented";
 
 function ToggleRow(props: { testID: string; label: string; value: boolean; onToggle: () => void }) {
   return (
-    <View class="flex-row items-center justify-between gap-3 py-1">
+    <View class="flex-row items-center justify-between gap-3 py-2">
       <Text class="text-sm text-foreground">{props.label}</Text>
       <View
         testID={props.testID}
         role="button"
         onPress={props.onToggle}
-        class={props.value ? "rounded-full bg-primary px-3 py-1" : "rounded-full bg-muted px-3 py-1"}
+        class={props.value ? "flex-row justify-end rounded-full bg-primary p-0.5" : "flex-row justify-start rounded-full bg-muted p-0.5"}
+        style={{ width: 44, height: 26 }}
       >
-        <Text class={props.value ? "text-xs text-primary-foreground" : "text-xs text-muted-foreground"}>{props.value ? "ON" : "OFF"}</Text>
+        <View
+          class={props.value ? "rounded-full bg-primary-foreground" : "rounded-full bg-card"}
+          style={{ width: 22, height: 22 }}
+        />
       </View>
     </View>
   );

@@ -49,6 +49,13 @@ library a platform package links.
 
 ## Icons, fonts and assets
 
-The app uses text glyphs and its own vector shapes. If an icon set or a font is bundled
-later, its license (for example Lucide's ISC or the SIL OFL for fonts) must be added here
-before release.
+| Component | License | Scope |
+| --- | --- | --- |
+| Feather icons | MIT | Geometry of the line icons in `src/ui/Icon.tsx` |
+
+The icons are drawn as stroke paths on a 24 × 24 grid with the platform canvas, so no
+icon font or image asset is bundled. Feather's licence text is available at
+<https://github.com/feathericons/feather/blob/main/LICENSE>.
+
+If another icon set or a font is added later, its license (for example Lucide's ISC or
+the SIL OFL for fonts) must be listed here before release.

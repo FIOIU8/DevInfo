@@ -6,6 +6,7 @@ import type { SectionId } from "../model/types";
 import { ensureSnapshot, itemsIn, snapshotError, snapshotLoading } from "../services/device-store";
 import { redactedItem } from "../services/privacy";
 import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
 import { InfoRow } from "../ui/InfoRow";
 import { PageHeader } from "../ui/PageHeader";
 
@@ -22,9 +23,13 @@ function SectionTab(props: { id: SectionId | "all"; label: string }) {
       testID={`section-${props.id}`}
       role="button"
       onPress={() => activeSection.set(props.id)}
-      class={active() ? "rounded-md bg-background px-3 py-1.5" : "rounded-md px-3 py-1.5"}
+      class={
+        active()
+          ? "rounded-lg border border-border bg-card px-2.5 py-1"
+          : "rounded-lg border border-transparent px-2.5 py-1"
+      }
     >
-      <Text class={active() ? "text-sm font-medium text-foreground" : "text-sm text-muted-foreground"}>{props.label}</Text>
+      <Text class={active() ? "text-xs font-medium text-foreground" : "text-xs text-muted-foreground"}>{props.label}</Text>
     </View>
   );
 }
@@ -52,27 +57,31 @@ export function DetailsPage() {
             testID="copy-details"
             role="button"
             onPress={copy}
-            class="rounded-lg border border-border px-3 py-2"
+            class="flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2"
           >
+            <Icon name={copied() ? "check" : "copy"} size={15} tone={copied() ? "primary" : "foreground"} />
             <Text class="text-sm text-foreground">{copied() ? t("copied") : t("copyJson")}</Text>
           </View>
         }
       />
 
-      <View class="flex-row flex-wrap gap-1 rounded-lg bg-muted p-1">
+      <View class="flex-row flex-wrap gap-1 rounded-xl bg-muted p-1.5">
         <SectionTab id="all" label={t("allSections")} />
         {sections().map((section) => (
           <SectionTab id={section.id} label={section.label} />
         ))}
       </View>
 
-      <Input
-        testID="details-search"
-        class="rounded-lg border border-border bg-card px-3 py-2"
-        value={query()}
-        placeholder={t("searchFields")}
-        onChange={(event) => query.set(event.value)}
-      />
+      <View class="flex-row items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5">
+        <Icon name="search" size={16} tone="muted" />
+        <Input
+          testID="details-search"
+          class="flex-1"
+          value={query()}
+          placeholder={t("searchFields")}
+          onChange={(event) => query.set(event.value)}
+        />
+      </View>
 
       <Card>
         {visible().length > 0 ? (

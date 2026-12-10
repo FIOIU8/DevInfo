@@ -8,13 +8,13 @@ import type { SectionDef } from "./types";
  */
 export function sections(): SectionDef[] {
   return [
-    { id: "device", label: t("sectionDevice"), glyph: "▣" },
-    { id: "identifiers", label: t("sectionIdentifiers"), glyph: "⌗" },
-    { id: "display", label: t("sectionDisplay"), glyph: "▤" },
-    { id: "soc", label: t("sectionSoc"), glyph: "◈" },
-    { id: "power", label: t("sectionPower"), glyph: "◉" },
-    { id: "camera", label: t("sectionCamera"), glyph: "◎" },
-    { id: "sensors", label: t("sectionSensors"), glyph: "⌁" },
-    { id: "apps", label: t("sectionApps"), glyph: "▦" },
+    { id: "device", label: t("sectionDevice") },
+    { id: "identifiers", label: t("sectionIdentifiers") },
+    { id: "display", label: t("sectionDisplay") },
+    { id: "soc", label: t("sectionSoc") },
+    { id: "power", label: t("sectionPower") },
+    { id: "camera", label: t("sectionCamera") },
+    { id: "sensors", label: t("sectionSensors") },
+    { id: "apps", label: t("sectionApps") },
   ];
 }
