@@ -68,6 +68,7 @@ export function DetailsPage() {
 
       <Input
         testID="details-search"
+        class="rounded-lg border border-border bg-card px-3 py-2"
         value={query()}
         placeholder={t("searchFields")}
         onChange={(event) => query.set(event.value)}
