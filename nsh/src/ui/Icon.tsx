@@ -1,10 +1,14 @@
-import { Canvas, colorScheme, Path2D } from "nsh";
+import { Canvas, Path2D, token } from "nsh";
 
 /**
  * Line icons on a 24 × 24 grid, drawn with the platform's own 2D canvas so
- * they stay sharp at any density. Paths follow the Feather set (MIT); the
- * stroke colour follows the resolved colour scheme, because a canvas cannot
- * inherit `currentColor`.
+ * they stay sharp at any density. The geometry is drawn for this app (Feather's
+ * MIT stroke language) rather than pulled from an icon set, so the weight and
+ * terminal shapes match the rest of the interface.
+ *
+ * A canvas cannot inherit `currentColor`, so the stroke reads a theme token
+ * instead: `token()` is reactive, which re-runs `draw` when the appearance or
+ * the theme changes.
  */
 export type IconName =
   | "overview"
@@ -50,15 +54,21 @@ const ICONS: Record<IconName, string> = {
   external: "M14 4h6v6M20 4l-9 9M18 13v6H5V6h6",
 };
 
-export type IconTone = "foreground" | "muted" | "primary" | "onPrimary";
-
-const PALETTE = {
-  light: { foreground: "#171717", muted: "#6b6b6b", primary: "#0f766e", onPrimary: "#ffffff" },
-  dark: { foreground: "#ececec", muted: "#a1a1a1", primary: "#2dd4bf", onPrimary: "#042f2e" },
-} as const;
+export type IconTone = "foreground" | "muted" | "primary" | "onPrimary" | "danger";
 
 function stroke(tone: IconTone): string {
-  return (colorScheme() === "light" ? PALETTE.light : PALETTE.dark)[tone];
+  switch (tone) {
+    case "muted":
+      return token("muted-foreground");
+    case "primary":
+      return token("primary");
+    case "onPrimary":
+      return token("primary-foreground");
+    case "danger":
+      return token("destructive");
+    default:
+      return token("foreground");
+  }
 }
 
 export function Icon(props: { name: IconName; size?: number; tone?: IconTone; strokeWidth?: number }) {
