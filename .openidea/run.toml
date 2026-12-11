@@ -1,0 +1,133 @@
+# DevInfo 运行/调试配置（OpenIDEA 项目文件）
+#
+# nsh 应用在 nsh/ 下构建；Android 侧由根目录 Gradle 构建。
+# 本文件可随仓库共享，$PROJECT_DIR$ 在启动时展开为仓库根目录。
+
+# ---------- nsh（Native Shell 版，当前主线） ----------
+
+[[configurations]]
+id = "user:nsh-run-desktop"
+name = "nsh · 桌面运行"
+kind = "shell"
+command = "nsh"
+args = ["run"]
+cwd = "nsh"
+folder = "nsh"
+open-tool-window = true
+
+[[configurations]]
+id = "user:nsh-run-web"
+name = "nsh · Web 预览"
+kind = "shell"
+command = "nsh"
+args = ["run", "--target", "web"]
+cwd = "nsh"
+folder = "nsh"
+allow-parallel = true
+open-tool-window = true
+
+[[configurations]]
+id = "user:nsh-run-tui"
+name = "nsh · 终端运行"
+kind = "shell"
+command = "nsh"
+args = ["run", "--target", "tui"]
+cwd = "nsh"
+folder = "nsh"
+allow-parallel = true
+# 终端后端直接画在 Cell 网格上，需要真正的 TTY。
+emulate-terminal = true
+
+[[configurations]]
+id = "user:nsh-check"
+name = "nsh · 类型检查"
+kind = "shell"
+command = "nsh"
+args = ["check"]
+cwd = "nsh"
+folder = "nsh"
+
+[[configurations]]
+id = "user:nsh-test"
+name = "nsh · 测试"
+kind = "shell"
+command = "nsh"
+args = ["test"]
+cwd = "nsh"
+folder = "nsh"
+is-test = true
+
+[[configurations]]
+id = "user:nsh-test-tui"
+name = "nsh · 测试（终端后端）"
+kind = "shell"
+command = "nsh"
+args = ["test", "--target", "tui"]
+cwd = "nsh"
+folder = "nsh"
+is-test = true
+emulate-terminal = true
+
+[[configurations]]
+id = "user:nsh-package-android"
+name = "nsh · 打包 Android"
+kind = "shell"
+command = "nsh"
+args = ["package", "--target", "android"]
+cwd = "nsh"
+folder = "nsh"
+
+# ---------- Rust 采集器 ----------
+
+[[configurations]]
+id = "user:cargo-test-native"
+name = "Rust · 采集器测试"
+kind = "cargo"
+command = "cargo"
+args = ["test", "--manifest-path", "nsh/ext/devinfo-native/Cargo.toml"]
+cwd = "$PROJECT_DIR$"
+folder = "Rust"
+is-test = true
+# 采集器可调试：Debug 走 CodeLLDB（首次使用会提示一键安装）。
+debug-adapter = "codelldb"
+
+# ---------- Android（Kotlin 侧） ----------
+
+[[configurations]]
+id = "user:android-assemble"
+name = "Android · 构建 Debug APK"
+kind = "shell"
+command = "cmd"
+args = ["/c", "gradlew.bat", ":app:assembleDebug"]
+cwd = "$PROJECT_DIR$"
+folder = "Android"
+
+[[configurations]]
+id = "user:android-install"
+name = "Android · 安装到设备"
+kind = "shell"
+command = "cmd"
+args = ["/c", "gradlew.bat", ":app:installDebug"]
+cwd = "$PROJECT_DIR$"
+folder = "Android"
+
+[[configurations]]
+id = "user:android-launch"
+name = "Android · 安装并启动"
+kind = "shell"
+command = "adb"
+args = ["shell", "am", "start", "-n", "com.fioiu8.devinfo/.MainActivity"]
+cwd = "$PROJECT_DIR$"
+folder = "Android"
+before-launch = [{ kind = "run", target = "user:android-install" }]
+
+[[configurations]]
+id = "user:android-unit-test"
+name = "Android · 单元测试"
+kind = "shell"
+command = "cmd"
+# 测试在 core / data / feature-main 三个模块里：不写 :app，按任务名跨模块执行。
+args = ["/c", "gradlew.bat", "testDebugUnitTest"]
+cwd = "$PROJECT_DIR$"
+folder = "Android"
+is-test = true
