@@ -49,7 +49,7 @@ nsh/
 ├── src/
 │   ├── shell/              responsive shell and navigation
 │   ├── pages/              overview, details, live, settings, about
-│   ├── ui/                 cards, rows, bars, segmented controls
+│   ├── ui/                 buttons, cards, rows, bars, segmented controls
 │   ├── model/              Field<T>, section definitions and snapshot types
 │   └── i18n.ts             zh-CN / en / ja UI strings
 ├── ext/devinfo-native/     Rust collector (M2)

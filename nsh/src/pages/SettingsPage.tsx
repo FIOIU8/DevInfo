@@ -1,4 +1,4 @@
-import { setColorScheme, Text, View } from "nsh";
+import { setColorScheme, View } from "nsh";
 import { language, setLanguage, t, type Language } from "../i18n";
 import {
   appearance,
@@ -10,35 +10,17 @@ import {
 import { Card } from "../ui/Card";
 import { PageHeader } from "../ui/PageHeader";
 import { Segmented } from "../ui/Segmented";
-
-function ToggleRow(props: { testID: string; label: string; value: boolean; onToggle: () => void }) {
-  return (
-    <View class="flex-row items-center justify-between gap-3 py-2">
-      <Text class="text-sm text-foreground">{props.label}</Text>
-      <View
-        testID={props.testID}
-        role="button"
-        onPress={props.onToggle}
-        class={props.value ? "flex-row justify-end rounded-full bg-primary p-0.5" : "flex-row justify-start rounded-full bg-muted p-0.5"}
-        style={{ width: 44, height: 26 }}
-      >
-        <View
-          class={props.value ? "rounded-full bg-primary-foreground" : "rounded-full bg-card"}
-          style={{ width: 22, height: 22 }}
-        />
-      </View>
-    </View>
-  );
-}
+import { SwitchRow } from "../ui/SwitchRow";
 
 export function SettingsPage() {
   return (
-    <View testID="settings-page" class="gap-4">
+    <View testID="settings-page" class="gap-5">
       <PageHeader title={t("settingsTitle")} subtitle={t("settingsNote")} />
 
       <Card title={t("appearance")}>
         <Segmented
           testIDPrefix="appearance"
+          accessibilityLabel={t("appearance")}
           selected={appearance()}
           onSelect={(id) => {
             appearance.set(id as Appearance);
@@ -56,6 +38,7 @@ export function SettingsPage() {
       <Card title={t("language")}>
         <Segmented
           testIDPrefix="language"
+          accessibilityLabel={t("language")}
           selected={language()}
           onSelect={(id) => {
             setLanguage(id as Language);
@@ -70,7 +53,7 @@ export function SettingsPage() {
       </Card>
 
       <Card title={t("privacy")} subtitle={t("privacyNote")}>
-        <ToggleRow
+        <SwitchRow
           testID="mask-identifiers"
           label={t("maskIdentifiers")}
           value={maskIdentifiers()}
@@ -79,7 +62,7 @@ export function SettingsPage() {
             savePreference("maskIdentifiers", String(maskIdentifiers()));
           }}
         />
-        <ToggleRow
+        <SwitchRow
           testID="reduce-motion"
           label={t("reduceMotion")}
           value={reduceMotion()}

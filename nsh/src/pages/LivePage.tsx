@@ -1,9 +1,12 @@
 import { signal, Text, View } from "nsh";
+import { Progress } from "nsh/base";
 import { t, type MessageKey } from "../i18n";
 import { nativeLive, type NativeLive } from "../services/native";
 import { route } from "../shell/route";
+import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Icon } from "../ui/Icon";
+import { Empty } from "../ui/Empty";
+import { HistoryBars } from "../ui/HistoryBars";
 import { MetricBar } from "../ui/MetricBar";
 import { PageHeader } from "../ui/PageHeader";
 import { Segmented } from "../ui/Segmented";
@@ -63,67 +66,79 @@ function resumeSampling(): void {
 const cores = () => sample()?.cores ?? [];
 const history = () => sample()?.history ?? [];
 const cpuMetric = () => sample()?.metrics.find((metric) => metric.id === "cpu");
+/** The last sample, held while paused: a pause freezes the reading, it does not zero it. */
+const cpuPercent = () => Math.round(Math.max(0, Math.min(100, cpuMetric()?.percent ?? 0)));
 
 export function LivePage() {
   resumeSampling();
 
   return (
-    <View testID="live-page" class="gap-4">
+    <View testID="live-page" class="gap-5">
       <PageHeader
         title={t("liveMetrics")}
         subtitle={t("realtimeNote")}
         trailing={
-          <View
+          <Button
             testID="pause-toggle"
-            role="button"
+            variant={paused() ? "primary" : "secondary"}
+            icon={paused() ? "play" : "pause"}
+            label={paused() ? t("resume") : t("pause")}
             onPress={() => {
               const next = !paused();
               paused.set(next);
               if (next) clearTimer();
               else resumeSampling();
             }}
-            class={paused() ? "flex-row items-center gap-1.5 rounded-xl bg-primary px-3 py-2" : "flex-row items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2"}
-          >
-            <Icon name={paused() ? "play" : "pause"} size={14} tone={paused() ? "onPrimary" : "foreground"} />
-            <Text class={paused() ? "text-sm text-primary-foreground" : "text-sm text-foreground"}>
-              {paused() ? t("resume") : t("pause")}
-            </Text>
-          </View>
+          />
         }
       />
 
-      <Card title={t("cpu")} subtitle={t("cpuNote")}>
-        <MetricBar
-          label={t("overall")}
-          percent={paused() ? 0 : (cpuMetric()?.percent ?? 0)}
-          detail={paused() ? t("paused") : (cpuMetric()?.detail ?? t("loading"))}
-        />
-        {history().length > 0 ? (
-          <View class="flex-row items-end gap-1" style={{ height: 96 }}>
-            {history().map((value) => (
-              <View class="flex-1 rounded-t bg-primary/60" style={{ height: `${paused() ? 4 : value}%` }} />
-            ))}
+      <Card title={t("cpu")} subtitle={paused() ? t("paused") : t("cpuNote")}>
+        <View class="gap-4">
+          <View class="flex-row items-baseline justify-between gap-3">
+            <Text class="text-3xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
+              {cpuPercent()}%
+            </Text>
+            <Text class="text-xs text-muted-foreground">{t("overall")}</Text>
           </View>
-        ) : (
-          <Text class="text-sm text-muted-foreground">{sampleError() ?? t("loading")}</Text>
-        )}
+          <Progress
+            accessibilityLabel={t("overall")}
+            value={cpuPercent()}
+            trackClass="h-1 w-full overflow-hidden rounded-full bg-muted"
+            indicatorClass="h-1 rounded-full bg-primary"
+          />
+          {history().length > 0 ? (
+            <HistoryBars values={history()} />
+          ) : (
+            <Empty
+              message={sampleError() ?? t("loading")}
+              tone={sampleError() ? "danger" : "muted"}
+              busy={sample() === null && !sampleError()}
+            />
+          )}
+        </View>
       </Card>
 
       <Card title={t("coresTitle")} subtitle={`${cores().length} ${t("cores")}`}>
         {cores().length > 0 ? (
-          <View class="gap-3">
-            {cores().map((core) => (
-              <MetricBar label={`${t("core")} ${core.id}`} percent={paused() ? 0 : core.usage} detail={core.frequency} />
-            ))}
-          </View>
+          cores().map((core) => (
+            <View class="border-b border-border py-2.5 last:border-b-0">
+              <MetricBar label={`${t("core")} ${core.id}`} percent={core.usage} detail={core.frequency} />
+            </View>
+          ))
         ) : (
-          <Text class="text-sm text-muted-foreground">{sampleError() ?? t("loading")}</Text>
+          <Empty
+            message={sampleError() ?? t("loading")}
+            tone={sampleError() ? "danger" : "muted"}
+            busy={sample() === null && !sampleError()}
+          />
         )}
       </Card>
 
-      <Card title={t("refresh")}>
+      <Card title={t("refresh")} class="gap-3">
         <Segmented
           testIDPrefix="interval"
+          accessibilityLabel={t("refresh")}
           selected={intervalId()}
           onSelect={(id) => {
             intervalId.set(id);
@@ -132,19 +147,17 @@ export function LivePage() {
           }}
           options={INTERVALS.map((entry) => ({ id: entry.id, label: t(entry.labelKey) }))}
         />
-        <View
+        <Button
           testID="live-refresh"
-          role="button"
+          icon="refresh"
+          label={t("refreshSample")}
           onPress={() => {
             clearTimer();
             sampleOnce();
           }}
-          class="flex-row items-center gap-1.5 self-start rounded-xl border border-border bg-card px-3 py-2"
-        >
-          <Icon name="refresh" size={14} tone="foreground" />
-          <Text class="text-sm text-foreground">{t("refreshSample")}</Text>
-        </View>
-        {sampleError() ? <Text class="text-sm text-muted-foreground">{sampleError()}</Text> : null}
+          class="self-start"
+        />
+        {sampleError() ? <Empty message={sampleError() ?? ""} tone="danger" /> : null}
       </Card>
     </View>
   );
