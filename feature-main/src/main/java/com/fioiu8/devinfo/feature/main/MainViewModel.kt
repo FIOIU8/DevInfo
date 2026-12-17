@@ -23,6 +23,7 @@ import com.fioiu8.devinfo.core.model.UpdateState
 import com.fioiu8.devinfo.core.root.RootAccess
 import com.fioiu8.devinfo.data.BatteryObserver
 import com.fioiu8.devinfo.data.CpuUsageSampler
+import com.fioiu8.devinfo.data.CpuUsageSampleResult
 import com.fioiu8.devinfo.data.DeviceInfoCollector
 import com.fioiu8.devinfo.data.GitHubClient
 import com.fioiu8.devinfo.data.LiveHardwareMonitor
@@ -122,6 +123,7 @@ class MainViewModel(
     private var dynamicMetricsJob: Job? = null
     private var hardwareMonitoringJob: Job? = null
     private var hardwareMonitoringGeneration = 0L
+    private val cpuSampleSequenceGate = CpuUsageSampleSequenceGate()
     private var isForeground = false
     private var isDataPageVisible = true
     private var isOverviewVisible = true
@@ -327,14 +329,17 @@ class MainViewModel(
     private suspend fun loadOverviewSnapshot() {
         val hardware = runCatching { liveHardwareMonitor.snapshot() }.getOrDefault(LiveHardwareSnapshot())
         val cpuFrequency = runCatching { collector.getCpuFrequency() }.getOrNull()
-        val cpuReading = try {
-            collector.readCpuUsageReading(useRoot = _uiState.value.isRootModeEnabled)
+        val cpuSample = try {
+            cpuUsageSampler.sampleNow(useRoot = _uiState.value.isRootModeEnabled)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            CpuUsageReading(emptyList(), null)
+            CpuUsageSampleResult(
+                sequence = 0L,
+                sampledAtUptimeMillis = 0L,
+                reading = CpuUsageReading(emptyList(), null),
+            )
         }
-        val coreMetrics = cpuReading.coreMetrics
         val dynamicMetrics = readDynamicMetrics()
         updateOverview { snapshot ->
             // 基于旧快照 copy 而非新建，保住 cpuUsageHistory 等字段——
@@ -342,12 +347,18 @@ class MainViewModel(
             snapshot.copy(
                 hardware = hardware,
                 cpuFrequency = cpuFrequency,
-                cpuCoreMetrics = coreMetrics,
                 securityPatch = dynamicMetrics.securityPatch,
                 lockScreenEnabled = dynamicMetrics.lockScreenEnabled,
                 usbDebuggingEnabled = dynamicMetrics.usbDebuggingEnabled
-            ).withCpuUsageReading(cpuReading).withDynamicMetrics(dynamicMetrics)
+            ).withDynamicMetrics(dynamicMetrics)
         }
+        // 刷新和定时采样都在主线程发布 CPU 数据，确保序号检查与快照更新按同一顺序执行。
+        withContext(Dispatchers.Main.immediate) { applyCpuUsageSample(cpuSample) }
+    }
+
+    private fun applyCpuUsageSample(sample: CpuUsageSampleResult) {
+        if (!cpuSampleSequenceGate.shouldApply(sample)) return
+        updateOverview { snapshot -> snapshot.withCpuUsageReading(sample.reading) }
     }
 
     private suspend fun refreshDynamicMetrics() {
@@ -460,8 +471,8 @@ class MainViewModel(
     }
 
     private fun startCpuSampling() {
-        cpuUsageSampler.start(useRoot = _uiState.value.isRootModeEnabled) { reading ->
-            updateOverview { snapshot -> snapshot.withCpuUsageReading(reading) }
+        cpuUsageSampler.start(useRoot = _uiState.value.isRootModeEnabled) { sample ->
+            applyCpuUsageSample(sample)
         }
     }
 
