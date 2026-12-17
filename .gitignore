@@ -43,3 +43,9 @@ build/
 .zcode/
 /.workbuddy/
 *.tar.gz
+
+# Rust and nsh build outputs
+**/target/
+nsh/.nsh/out/
+nsh/.nsh/out-*/
+nsh/.nsh/rust/android-release/
