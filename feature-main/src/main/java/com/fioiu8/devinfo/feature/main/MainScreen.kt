@@ -20,6 +20,7 @@ import com.fioiu8.devinfo.ui.rememberDevInfoMessageHandler
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -166,8 +167,10 @@ fun MainScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val releaseInfo by viewModel.releaseInfo.collectAsStateWithLifecycle()
 
-    // 首帧渲染后再启动数据加载，避免阻塞首屏
-    LaunchedEffect(Unit) {
+    // 首帧渲染后再启动数据加载，避免阻塞首屏。
+    // key 用 viewModel 本身而不是 Unit：语言切换会按语言换一个 ViewModel，
+    // 只有跟随实例变化重放，新实例才会真正开始加载，否则主页会一直停在加载态。
+    LaunchedEffect(viewModel) {
         viewModel.onFirstComposition()
     }
 
@@ -540,7 +543,7 @@ private fun MainNavigationHost(
         predictiveRoute = null
         backProgress = 0f
     }
-    if (enablePredictiveBack && canGoBack) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && enablePredictiveBack && canGoBack) {
         PredictiveBackHandler(enabled = true) { events ->
             try {
                 events.collect { event ->
