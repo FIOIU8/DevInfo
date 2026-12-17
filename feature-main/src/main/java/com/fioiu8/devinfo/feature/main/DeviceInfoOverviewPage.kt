@@ -9,20 +9,12 @@ import com.fioiu8.devinfo.ui.theme.isInDarkTheme
 import com.fioiu8.devinfo.ui.DevInfoLoadingIndicator
 import com.fioiu8.devinfo.ui.DevInfoPullToRefresh
 import com.fioiu8.devinfo.ui.DevInfoSegmentHeader
-import com.fioiu8.devinfo.ui.SegmentedGroup
-import com.fioiu8.devinfo.ui.SegmentedRow
-import com.fioiu8.devinfo.ui.DevInfoAlertDialog
 import com.fioiu8.devinfo.ui.DevInfoCard
 import com.fioiu8.devinfo.ui.DevInfoCardLevel
-import com.fioiu8.devinfo.ui.DevInfoDialogAction
 import com.fioiu8.devinfo.ui.motion.DevInfoAnimatedValue
 import com.fioiu8.devinfo.ui.motion.DevInfoStaggeredEntrance
-import com.fioiu8.devinfo.ui.descriptionResId
-import com.fioiu8.devinfo.ui.displayNameResId
 import com.fioiu8.devinfo.feature.main.R
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawWithCache
@@ -47,14 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Brightness6
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.OpenInBrowser
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +57,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +64,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fioiu8.devinfo.core.model.CpuCoreMetric
 import com.fioiu8.devinfo.core.model.CpuUsageSample
-import com.fioiu8.devinfo.core.model.LiveHardwareSnapshot
 import com.fioiu8.devinfo.core.model.OverviewSnapshot
 import com.fioiu8.devinfo.core.model.InfoCategory
 import com.fioiu8.devinfo.core.model.ItemWithVisibility
@@ -134,13 +117,6 @@ private data class StaticInfoCardData(
     val value: String,
     val category: InfoCategory,
     val icon: ImageVector
-)
-
-@Immutable
-private data class CategorySummaryData(
-    val category: InfoCategory,
-    val count: Int,
-    val preview: ItemWithVisibility?
 )
 
 /** 概览页展示的静态信息项（按此顺序），值缺失时自动跳过 */
@@ -286,84 +262,6 @@ fun DeviceInfoOverviewPage(
         }
     }
 }
-
-/** Device identity heading that follows the compact top app bar. */
-@Composable
-private fun DeviceOverviewHeader(items: List<ItemWithVisibility>) {
-    val model = items.firstOrNull { it.item.key == "device_model" }?.item?.value
-        ?: stringResource(R.string.status_unavailable)
-    val subtitle = listOfNotNull(
-        items.firstOrNull { it.item.key == "system_android_version" }?.item?.value?.let {
-            "${stringResource(R.string.system_android_version)} $it"
-        },
-        items.firstOrNull { it.item.key == "system_cpu_arch" }?.item?.value?.let {
-            "${stringResource(R.string.system_cpu_arch)} $it"
-        },
-    ).joinToString(" · ").ifBlank { stringResource(R.string.status_unavailable) }
-
-    Column(
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = model,
-            style = MaterialTheme.typography.headlineMediumEmphasized,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Compact status summary inspired by the reference dashboard's health card. */
-@Composable
-private fun DeviceIdentitySummaryCard(items: List<ItemWithVisibility>) {
-    val supportingText = stringResource(R.string.overview_device_summary_supporting, items.size)
-    DevInfoCard(
-        level = DevInfoCardLevel.EMPHASIS,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 112.dp, max = 132.dp)
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Storage,
-                contentDescription = null,
-                modifier = Modifier.size(30.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.overview_device_summary),
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = supportingText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
 /** 指标卡按固定列数排布；CPU 等小卡两两成行，避免整页重建网格。 */
 @Composable
 private fun OverviewMetricsSection(
@@ -424,39 +322,6 @@ private fun OverviewMetricsSection(
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-            }
-        }
-    }
-}
-
-/** 分类入口：一个分组容器 + 每类一张行卡片，无分割线。 */
-@Composable
-private fun CategorySummaryGroup(
-    summaries: List<CategorySummaryData>,
-    maskSensitive: Boolean,
-    onOpenDetails: (InfoCategory) -> Unit,
-) {
-    if (summaries.isEmpty()) return
-
-    SegmentedGroup {
-        summaries.forEachIndexed { index, summary ->
-            val preview = summary.preview
-            DevInfoStaggeredEntrance(index = index) {
-                SegmentedRow(
-                    title = stringResource(summary.category.displayNameResId()),
-                    supporting = preview?.let {
-                        val value = if (maskSensitive) {
-                            displayValue(it.item.value, it.item.key, revealed = false)
-                        } else {
-                            it.item.value
-                        }
-                        stringResource(it.item.keyResId) + " · " + value
-                    },
-                    leadingIcon = categoryIcon(summary.category),
-                    trailingValue = stringResource(R.string.items_count, summary.count),
-                    showChevron = true,
-                    onClick = { onOpenDetails(summary.category) },
-                )
             }
         }
     }
@@ -558,7 +423,6 @@ private fun buildOverviewMetrics(
         )
     }
 }
-
 private fun formatPercent(value: Float): String = "%.1f%%".format(Locale.US, value.coerceIn(0f, 100f))
 
 /**
@@ -1240,134 +1104,5 @@ private fun CpuCoreSelectionDetails(
             style = MaterialTheme.typography.labelMediumEmphasized,
             color = MaterialTheme.colorScheme.onSurface
         )
-    }
-}
-
-@Composable
-private fun HardwareSensorsCard(
-    snapshot: LiveHardwareSnapshot,
-    stackValues: Boolean
-) {
-    DevInfoCard(
-        level = DevInfoCardLevel.CARD,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Refresh, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.overview_hardware_title), style = MaterialTheme.typography.titleMediumEmphasized)
-            }
-            val sensorValues = listOf(
-                Triple(Icons.Outlined.Refresh, stringResource(R.string.overview_motion), when {
-                    !snapshot.motionAvailable -> stringResource(R.string.status_unavailable)
-                    snapshot.moving -> stringResource(R.string.status_moving)
-                    else -> stringResource(R.string.status_stationary)
-                }),
-                Triple(Icons.Outlined.Brightness6, stringResource(R.string.overview_brightness), snapshot.brightnessPercent?.let { "$it%" } ?: stringResource(R.string.status_unavailable)),
-                Triple(Icons.Outlined.Storage, stringResource(R.string.overview_storage_read), snapshot.storageReadSpeedMbps?.let { "$it MB/s" } ?: stringResource(R.string.status_unavailable)),
-                Triple(Icons.Outlined.Wifi, stringResource(R.string.overview_wifi_signal), snapshot.wifiRssiDbm?.let { "$it dBm" } ?: stringResource(R.string.status_unavailable))
-            )
-            if (stackValues) {
-                sensorValues.forEach { (icon, label, value) ->
-                    SensorValue(icon, label, value, Modifier.fillMaxWidth())
-                }
-            } else {
-                sensorValues.chunked(2).forEach { rowValues ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        rowValues.forEach { (icon, label, value) ->
-                            SensorValue(icon, label, value, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.overview_storage_average, snapshot.storageAverageReadSpeedMbps ?: 0).takeIf { snapshot.storageAverageReadSpeedMbps != null } ?: stringResource(R.string.overview_storage_average_unknown),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun SensorValue(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Icon(icon, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
-        Column {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.labelMediumEmphasized)
-        }
-    }
-}
-
-@Composable
-private fun SecuritySummaryCard(snapshot: OverviewSnapshot) {
-    val context = LocalContext.current
-    var showUsbDialog by remember { mutableStateOf(false) }
-    DevInfoCard(
-        level = DevInfoCardLevel.CARD,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.overview_security_title), style = MaterialTheme.typography.titleMediumEmphasized)
-            }
-            SecurityRow(Icons.Outlined.CheckCircle, stringResource(R.string.security_patch_updated, snapshot.securityPatch ?: stringResource(R.string.status_unknown)), MaterialTheme.colorScheme.primary)
-            SecurityRow(Icons.Outlined.Lock, when (snapshot.lockScreenEnabled) {
-                true -> stringResource(R.string.security_lock_enabled)
-                false -> stringResource(R.string.security_lock_disabled)
-                null -> stringResource(R.string.security_lock_unknown)
-            }, MaterialTheme.colorScheme.primary)
-            Surface(
-                onClick = { if (snapshot.usbDebuggingEnabled == true) showUsbDialog = true },
-                enabled = snapshot.usbDebuggingEnabled == true,
-                color = if (snapshot.usbDebuggingEnabled == true) {
-                    MaterialTheme.colorScheme.errorContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
-                shape = MaterialTheme.shapes.extraSmall,
-            ) {
-                SecurityRow(Icons.Outlined.ErrorOutline, when (snapshot.usbDebuggingEnabled) {
-                    true -> stringResource(R.string.security_usb_enabled)
-                    false -> stringResource(R.string.security_usb_disabled)
-                    null -> stringResource(R.string.security_usb_unknown)
-                }, if (snapshot.usbDebuggingEnabled == true) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.padding(8.dp))
-            }
-        }
-    }
-    if (showUsbDialog) {
-        DevInfoAlertDialog(
-            title = stringResource(R.string.security_usb_dialog_title),
-            onDismissRequest = { showUsbDialog = false },
-            icon = Icons.Outlined.ErrorOutline,
-            iconTint = MaterialTheme.colorScheme.error,
-            confirm = DevInfoDialogAction(
-                label = stringResource(R.string.security_open_developer_options),
-                onClick = {
-                    showUsbDialog = false
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-                    }
-                },
-            ),
-            dismiss = DevInfoDialogAction(
-                label = stringResource(R.string.cancel),
-                onClick = { showUsbDialog = false },
-            ),
-        ) {
-            Text(stringResource(R.string.security_usb_dialog_text))
-        }
-    }
-}
-
-@Composable
-private fun SecurityRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, null, Modifier.size(19.dp), tint = color)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
