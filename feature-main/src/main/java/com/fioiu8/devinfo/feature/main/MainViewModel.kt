@@ -15,7 +15,6 @@ import com.fioiu8.devinfo.core.model.CpuUsageSample
 import com.fioiu8.devinfo.core.model.CpuUsageReading
 import com.fioiu8.devinfo.core.model.ItemWithVisibility
 import com.fioiu8.devinfo.core.model.LiveHardwareSnapshot
-import com.fioiu8.devinfo.core.model.HardwareDetailsSnapshot
 import com.fioiu8.devinfo.core.model.MotionSensorSnapshot
 import com.fioiu8.devinfo.core.model.OverviewSnapshot
 import com.fioiu8.devinfo.core.model.SecuritySnapshot
@@ -100,9 +99,9 @@ class MainViewModel(
     private val _overviewSnapshot = MutableStateFlow(OverviewSnapshot())
     val overviewSnapshot: StateFlow<OverviewSnapshot> = _overviewSnapshot.asStateFlow()
 
-    /** 相机/传感器静态清单只在刷新时变化，与实时流分开可避免详情页重复重组。 */
-    private val _hardwareDetails = MutableStateFlow(HardwareDetailsSnapshot())
-    val hardwareDetails: StateFlow<HardwareDetailsSnapshot> = _hardwareDetails.asStateFlow()
+    /** 静态相机与传感器详情只在用户进入详情页或主动刷新时采集。 */
+    private val hardwareDetailsLoader = HardwareDetailsLoader { collector.collectHardwareDetails() }
+    val hardwareDetailsState: StateFlow<HardwareDetailsUiState> = hardwareDetailsLoader.state
 
     /** 运动传感器快照直接来自硬件监听器，ViewModel 不再复制。 */
     val motionSensors: StateFlow<MotionSensorSnapshot> = liveHardwareMonitor.motionSensorSnapshot
@@ -221,11 +220,31 @@ class MainViewModel(
      * 白白唤醒硬件与电池监听，因此把「是否数据页」也纳入监控策略。
      */
     @MainThread
-    fun onRouteVisibilityChanged(isDataPageVisible: Boolean, isOverviewVisible: Boolean) {
+    fun onRouteVisibilityChanged(
+        isDataPageVisible: Boolean,
+        isOverviewVisible: Boolean,
+        isDetailsPageVisible: Boolean = false,
+    ) {
         this.isDataPageVisible = isDataPageVisible
         this.isOverviewVisible = isOverviewVisible
         if (!isDataPageVisible) isSensorsPageVisible = false
+        if (isDetailsPageVisible) loadHardwareDetailsIfNeeded()
         updateMonitoring()
+    }
+
+    @MainThread
+    fun loadHardwareDetailsIfNeeded() {
+        viewModelScope.launch { hardwareDetailsLoader.load() }
+    }
+
+    /** Refreshes the device fields and the static hardware inventory shown on the details page. */
+    suspend fun refreshDetailsAndAwait() {
+        refreshAndAwait()
+        hardwareDetailsLoader.load(force = true)
+    }
+
+    fun retryHardwareDetails() {
+        viewModelScope.launch { hardwareDetailsLoader.load(force = true) }
     }
 
     /** Starts live motion readings only while the sensor detail page is visible. */
@@ -278,15 +297,8 @@ class MainViewModel(
                     // 概览采集读取 /proc、/sys 并可能派生 top 子进程，走 IO 调度器
                     val overviewJob = async(Dispatchers.IO) { loadOverviewSnapshot() }
                     val deviceInfoJob = async { loadDeviceInfo(session, publishBatches = isInitialLoad) }
-                    val hardwareDetailsJob = async(Dispatchers.IO) {
-                        collector.collectHardwareDetails(session)
-                    }
                     overviewJob.await()
                     deviceInfoJob.await()
-                    val hardwareDetails = hardwareDetailsJob.await()
-                    withContext(Dispatchers.Main.immediate) {
-                        _hardwareDetails.value = hardwareDetails
-                    }
                 }
             } catch (error: CancellationException) {
                 throw error

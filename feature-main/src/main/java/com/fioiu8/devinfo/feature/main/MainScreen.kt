@@ -265,6 +265,7 @@ fun MainScreen(
         viewModel.onRouteVisibilityChanged(
             isDataPageVisible = navigator.currentRoute.showsLiveData(),
             isOverviewVisible = navigator.isOverviewVisible,
+            isDetailsPageVisible = navigator.currentRoute is MainRoute.Details,
         )
     }
 
@@ -715,10 +716,11 @@ private fun MainRouteContent(
                 itemsState = uiState.deviceInfoItems,
                 isLoading = uiState.isDeviceInfoLoading,
                 overviewSnapshot = viewModel.overviewSnapshot,
-                hardwareDetails = viewModel.hardwareDetails,
+                hardwareDetailsState = viewModel.hardwareDetailsState,
                 motionSensors = viewModel.motionSensors,
                 maskSensitive = settings.privacyMask,
-                onRefresh = { viewModel.refreshAndAwait() },
+                onRefresh = { viewModel.refreshDetailsAndAwait() },
+                onRetryHardwareDetails = viewModel::retryHardwareDetails,
                 initialPage = navigator.detailsPage(route),
                 onSensorPageVisibilityChanged = viewModel::onSensorsPageVisibilityChanged,
             )

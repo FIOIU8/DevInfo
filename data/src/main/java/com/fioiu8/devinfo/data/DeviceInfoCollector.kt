@@ -18,7 +18,6 @@ import android.content.res.Configuration
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CameraCharacteristics
 import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -31,7 +30,6 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.view.Display
-import android.util.Size
 import com.fioiu8.devinfo.data.BuildConfig
 import com.fioiu8.devinfo.data.identifiers.IdentifierProvider
 import com.fioiu8.devinfo.data.identifiers.NoopIdentifierProvider
@@ -40,9 +38,7 @@ import com.fioiu8.devinfo.core.model.CpuUsageReading
 import com.fioiu8.devinfo.core.root.ROOT_AUTHORIZATION_TIMEOUT_MS
 import com.fioiu8.devinfo.core.root.RootAccess
 import com.fioiu8.devinfo.core.model.SecuritySnapshot
-import com.fioiu8.devinfo.core.model.CameraHardwareInfo
 import com.fioiu8.devinfo.core.model.HardwareDetailsSnapshot
-import com.fioiu8.devinfo.core.model.SensorHardwareInfo
 import com.fioiu8.devinfo.core.model.DeviceInfoItem
 import com.fioiu8.devinfo.core.model.InfoCategory
 import java.util.Currency
@@ -73,7 +69,9 @@ class DeviceInfoCollector(
     private val identifierProvider: IdentifierProvider = NoopIdentifierProvider,
 ) {
     private val cpuMetricsCollector = CpuMetricsCollector()
+    private val hardwareDetailsCollector = HardwareDetailsCollector(context)
     private val locale: Locale = context.resources.configuration.locales[0]
+    @Volatile private var latestCollectionSession: CollectionSession? = null
 
     // 写于 Default/IO 线程（loadDeviceInfo），读于主线程（appVersionName 懒加载）
     @Volatile private var cachedVersionName: String? = null
@@ -103,9 +101,8 @@ class DeviceInfoCollector(
     /**
      * 一次采集内的共享资源。
      *
-     * 电池广播、内存信息、网络能力、包信息、相机/传感器清单与存储容量这些
-     * binder/IPC 调用代价较高；整次刷新（概览、字段列表、硬件详情三个并行任务）
-     * 只获取一次，既避免重复开销，也保证同一时间点的快照一致性。
+     * 电池广播、内存信息、网络能力、包信息、相机/传感器计数与存储容量由
+     * 一次普通刷新共享，保证概览与设备字段列表来自同一份会话快照。
      */
     class CollectionSession internal constructor(
         internal val batteryIntent: Intent?,
@@ -129,9 +126,11 @@ class DeviceInfoCollector(
         val batteryIntent = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
-        val memoryInfo = ActivityManager.MemoryInfo().also {
-            runCatching {
-                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+        val memoryInfo = ActivityManager.MemoryInfo().also { info ->
+            try {
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+            } catch (_: Exception) {
+                // Keep the system-provided unavailable values when the service cannot be read.
             }
         }
         val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -168,7 +167,7 @@ class DeviceInfoCollector(
             externalStorageFreeBytes = runCatching { externalDir.freeSpace }.getOrNull(),
             dataStorageTotalBytes = runCatching { dataDir.totalSpace }.getOrNull(),
             dataStorageFreeBytes = runCatching { dataDir.freeSpace }.getOrNull(),
-        )
+        ).also { latestCollectionSession = it }
     }
 
     suspend fun collectDeviceInfo(): List<DeviceInfoItem> = withContext(Dispatchers.IO) {
@@ -183,58 +182,17 @@ class DeviceInfoCollector(
     }
 
     /** Reads camera characteristics and the static sensor inventory without opening the camera. */
-    suspend fun collectHardwareDetails(): HardwareDetailsSnapshot = withContext(Dispatchers.IO) {
-        collectHardwareDetails(newCollectionSession())
+    suspend fun collectHardwareDetails(): HardwareDetailsSnapshot {
+        val session = latestCollectionSession
+        return if (session != null) {
+            hardwareDetailsCollector.collect(session)
+        } else {
+            hardwareDetailsCollector.collect()
+        }
     }
 
     suspend fun collectHardwareDetails(session: CollectionSession): HardwareDetailsSnapshot =
-        withContext(Dispatchers.IO) {
-            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-            val cameraIds = session.cameraIds
-            val cameras = cameraIds.orEmpty().map { id ->
-                val characteristics = try {
-                    cameraManager?.getCameraCharacteristics(id)
-                } catch (_: Exception) {
-                    null
-                }
-                val pixelArray: Size? = characteristics?.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-                val physicalSize = characteristics?.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-                CameraHardwareInfo(
-                    id = id,
-                    characteristicsAvailable = characteristics != null,
-                    lensFacing = characteristics?.get(CameraCharacteristics.LENS_FACING),
-                    focalLengthsMm = characteristics
-                        ?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
-                        ?.toList()
-                        .orEmpty(),
-                    physicalWidthMm = physicalSize?.width,
-                    physicalHeightMm = physicalSize?.height,
-                    pixelWidth = pixelArray?.width,
-                    pixelHeight = pixelArray?.height,
-                    sensorOrientationDegrees = characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION)
-                )
-            }
-            val sensorList = session.sensorList
-            val sensors = sensorList.orEmpty()
-                .map { sensor ->
-                    SensorHardwareInfo(
-                        name = sensor.name,
-                        vendor = sensor.vendor,
-                        type = sensor.type,
-                        typeName = sensor.stringType,
-                        maxRange = sensor.maximumRange.takeIf { it.isFinite() },
-                        resolution = sensor.resolution.takeIf { it.isFinite() },
-                        powerMilliAmps = sensor.power.takeIf { it.isFinite() },
-                        minDelayMicros = sensor.minDelay.takeIf { it >= 0 }
-                    )
-                }
-            HardwareDetailsSnapshot(
-                cameras = cameras,
-                sensors = sensors,
-                cameraAccessAvailable = cameraIds != null,
-                sensorAccessAvailable = sensorList != null
-            )
-        }
+        hardwareDetailsCollector.collect(session)
 
     /** Reads one item at a time so the UI can publish successful results in source order. */
     suspend fun collectDeviceInfo(onItem: suspend (DeviceInfoItem) -> Unit) = withContext(Dispatchers.IO) {

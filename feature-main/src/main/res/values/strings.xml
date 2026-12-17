@@ -104,6 +104,10 @@
     <string name="hardware_camera_pixel_array">像素阵列</string>
     <string name="hardware_camera_sensor_size">传感器尺寸</string>
     <string name="hardware_camera_summary">系统可读取的相机硬件规格</string>
+    <string name="hardware_details_loading">正在读取相机与传感器详情</string>
+    <string name="hardware_details_refreshing">正在更新硬件详情</string>
+    <string name="hardware_details_load_failed">无法读取硬件详情，请重试</string>
+    <string name="hardware_details_refresh_failed">更新失败，已保留上次成功的硬件详情</string>
     <string name="hardware_copy_value">复制信息</string>
     <string name="hardware_cpu_frequency">当前 CPU 频率</string>
     <string name="hardware_cpu_usage">CPU 实时负载</string>
