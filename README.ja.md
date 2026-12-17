@@ -85,17 +85,18 @@ Debug APK は `app/build/outputs/apk/debug/` に出力されます。
 
 | 項目 | 現在の設定 |
 | --- | --- |
-| Kotlin | 2.4.10 |
-| Jetpack Compose | BOM 2026.08.00 |
-| Android Gradle Plugin | 9.1.0 |
-| compileSdk / targetSdk | 37 |
+| Kotlin | 2.5.0 |
+| Jetpack Compose | BOM 2026.12.00 |
+| Android Gradle Plugin | 9.4.1 |
+| Gradle | 9.8.1 |
+| compileSdk / targetSdk | 37.1 / 37 |
 | minSdk | 33（Android 13） |
 | Java ターゲット / ツールチェーン | `app`/`feature-main`: JVM 21、`core`/`data`/`ui`: JVM 11、JDK 21 |
 
 ```text
 DevInfo/
 ├── app/                 # Android エントリ、Manifest、リソース、ビルド
-├── core/                # UI に依存しないモデルと CPU 解析
+├── core/                # 純 Kotlin/JVM のモデル、CPU 解析、更新状態
 ├── data/                # 収集、監視、設定、更新、モジュール出力
 ├── feature-main/        # メイン、概要、詳細、設定、About
 ├── ui/                  # Material 3 テーマと共有コンポーネント
