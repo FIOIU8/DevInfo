@@ -8,7 +8,7 @@ package com.fioiu8.devinfo.core.cpu
 
 import java.util.Locale
 
-/**
+/*
  * Pure CPU parsing utilities — no Android dependencies.
  *
  * This file is the single source of truth for the /proc, /sys and `top` parsing used by
@@ -26,9 +26,10 @@ private val WHITESPACE_SPLIT_REGEX = Regex("\\s+")
  * `top -b` 的摘要行同时给出总占用与 idle 占用。只匹配 %cpu 无法判断该构建是否因
  * 系统限制把全部核心都报告为空闲，因此两个字段都要捕获。
  */
-private val TOP_CPU_SUMMARY_REGEX = Regex(
-    """^\s*(\d+(?:\.\d+)?)%cpu\b.*?(\d+(?:\.\d+)?)%idle\b"""
-)
+private val TOP_CPU_SUMMARY_REGEX =
+    Regex(
+        """^\s*(\d+(?:\.\d+)?)%cpu\b.*?(\d+(?:\.\d+)?)%idle\b""",
+    )
 
 /** Represents parsed CPU time values from /proc/stat */
 data class CpuTimes(
@@ -38,7 +39,7 @@ data class CpuTimes(
     val idle: Long,
     val iowait: Long,
     val irq: Long,
-    val softirq: Long
+    val softirq: Long,
 ) {
     val total: Long get() = user + nice + system + idle + iowait + irq + softirq
 }
@@ -46,7 +47,7 @@ data class CpuTimes(
 /** Represents parsed uptime values from /proc/uptime */
 data class CpuUptimeTimes(
     val totalSeconds: Double,
-    val idleSeconds: Double
+    val idleSeconds: Double,
 )
 
 /**
@@ -55,13 +56,18 @@ data class CpuUptimeTimes(
  * Invalid ranges ("4-1"), negative values and unparsable parts are dropped instead of
  * discarding the whole list, so a partially readable /sys node still yields a topology.
  */
-fun parseCpuIndexes(value: String?): List<Int> {
-    return value
+fun parseCpuIndexes(value: String?): List<Int> =
+    value
         ?.split(',')
         ?.flatMap { part ->
             val bounds = part.trim().split('-', limit = 2).map(String::trim)
             when (bounds.size) {
-                1 -> bounds.single().toIntOrNull()?.let(::listOf).orEmpty()
+                1 ->
+                    bounds
+                        .single()
+                        .toIntOrNull()
+                        ?.let(::listOf)
+                        .orEmpty()
                 2 -> {
                     val start = bounds[0].toIntOrNull()
                     val end = bounds[1].toIntOrNull()
@@ -73,11 +79,9 @@ fun parseCpuIndexes(value: String?): List<Int> {
                 }
                 else -> emptyList()
             }
-        }
-        ?.distinct()
+        }?.distinct()
         ?.sorted()
         .orEmpty()
-}
 
 /**
  * Parse CPU time values from /proc/stat columns (after the "cpuN" prefix).
@@ -96,7 +100,7 @@ fun parseCpuTimes(fields: List<String>): CpuTimes? {
         idle = values[3],
         iowait = values.getOrElse(4) { 0L },
         irq = values.getOrElse(5) { 0L },
-        softirq = values.getOrElse(6) { 0L }
+        softirq = values.getOrElse(6) { 0L },
     )
 }
 
@@ -125,7 +129,7 @@ fun parseCpuUptime(line: String?): CpuUptimeTimes? {
 fun calculateCpuUsageFromUptime(
     first: CpuUptimeTimes,
     second: CpuUptimeTimes,
-    cpuCount: Int
+    cpuCount: Int,
 ): Float? {
     if (cpuCount <= 0) return null
     val elapsed = second.totalSeconds - first.totalSeconds
@@ -157,10 +161,11 @@ fun parseTopCpuUsage(line: String): Float? {
  * an unreadable node must not look like a valid reading.
  */
 fun formatCpuFrequency(raw: Long): String? {
-    val mhz = when {
-        raw >= 100_000_000L -> raw / 1_000_000f
-        raw >= 1_000L -> raw / 1_000f
-        else -> raw.toFloat()
-    }
+    val mhz =
+        when {
+            raw >= 100_000_000L -> raw / 1_000_000f
+            raw >= 1_000L -> raw / 1_000f
+            else -> raw.toFloat()
+        }
     return if (mhz > 0f) "%.0f MHz".format(Locale.US, mhz) else null
 }

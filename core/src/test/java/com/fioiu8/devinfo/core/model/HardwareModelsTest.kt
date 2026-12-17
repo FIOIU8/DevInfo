@@ -10,7 +10,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class HardwareModelsTest {
-
     @Test
     fun `existing categories select the expected starting page`() {
         assertEquals(HardwareDetailPage.DEVICE, InfoCategory.IDENTIFIERS.hardwareDetailPage())
@@ -22,13 +21,15 @@ class HardwareModelsTest {
 
     @Test
     fun `item routing preserves all original categories and splits new hardware pages`() {
-        val items = InfoCategory.entries.mapIndexed { index, category ->
-            DeviceInfoItem("item_$index", 0, "value", category)
-        } + listOf(
-            DeviceInfoItem("device_soc_model", 0, "soc", InfoCategory.DEVICE),
-            DeviceInfoItem("system_sensor_count", 0, "sensor count", InfoCategory.SYSTEM),
-            DeviceInfoItem("network_camera_count", 0, "camera count", InfoCategory.NETWORK)
-        )
+        val items =
+            InfoCategory.entries.mapIndexed { index, category ->
+                DeviceInfoItem("item_$index", 0, "value", category)
+            } +
+                listOf(
+                    DeviceInfoItem("device_soc_model", 0, "soc", InfoCategory.DEVICE),
+                    DeviceInfoItem("system_sensor_count", 0, "sensor count", InfoCategory.SYSTEM),
+                    DeviceInfoItem("network_camera_count", 0, "camera count", InfoCategory.NETWORK),
+                )
         val routed = items.groupBy { it.hardwareDetailPage() }.values.flatten()
 
         assertEquals(items.size, routed.size)
@@ -48,8 +49,8 @@ class HardwareModelsTest {
                     type = if (second % 2 == 0L) MotionSensorType.GYROSCOPE else MotionSensorType.ACCELEROMETER,
                     x = second.toFloat(),
                     y = 0f,
-                    z = 0f
-                )
+                    z = 0f,
+                ),
             )
         }
 

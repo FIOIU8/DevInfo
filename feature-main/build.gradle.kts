@@ -6,7 +6,12 @@ plugins {
 
 android {
     namespace = "com.fioiu8.devinfo.feature.main"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     defaultConfig {
         minSdk = 31
@@ -45,12 +50,6 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }
-}
-
-// Ensure R.jar is generated before Kotlin compilation
-afterEvaluate {
-    tasks.findByName("compileDebugKotlin")?.dependsOn("generateDebugRFile", "compileDebugLibraryResources")
-    tasks.findByName("compileReleaseKotlin")?.dependsOn("generateReleaseRFile", "compileReleaseLibraryResources")
 }
 
 dependencies {

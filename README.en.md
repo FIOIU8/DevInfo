@@ -85,17 +85,18 @@ The debug APK is written to `app/build/outputs/apk/debug/`.
 
 | Technology | Current configuration |
 | --- | --- |
-| Kotlin | 2.4.10 |
-| Jetpack Compose | BOM 2026.08.00 |
-| Android Gradle Plugin | 9.1.0 |
-| compileSdk / targetSdk | 37 |
+| Kotlin | 2.5.0 |
+| Jetpack Compose | BOM 2026.12.00 |
+| Android Gradle Plugin | 9.4.1 |
+| Gradle | 9.8.1 |
+| compileSdk / targetSdk | 37.1 / 37 |
 | minSdk | 31 (Android 12) |
 | Java target / toolchain | `app`/`feature-main`: JVM 21; `core`/`data`/`ui`: JVM 11; JDK 21 |
 
 ```text
 DevInfo/
 ├── app/                 # Android entry point, manifest, resources, build
-├── core/                # Framework-independent models and CPU parsing
+├── core/                # Pure Kotlin/JVM models, CPU parsing, and update state
 ├── data/                # Collection, monitoring, preferences, updates, export
 ├── feature-main/        # Main, overview, details, settings, about
 ├── ui/                  # Material 3 themes and shared components

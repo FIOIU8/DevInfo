@@ -34,12 +34,12 @@ class CpuUsageSampler(private val collector: DeviceInfoCollector) {
     // 避免饿死线程数有限的 Default 调度器
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val selfReference = WeakReference(this)
-    private var onSample: ((CpuUsageReading) -> Unit)? = null
+    private var onSample: ((CpuUsageSampleResult) -> Unit)? = null
     private var useRoot = false
-    @Volatile private var running = false
-    @Volatile private var generation = 0L
+    private val lifecycle = CpuSamplerLifecycle()
     @Volatile private var consecutiveFailures = 0
-    private var lastDeliveredReading: CpuUsageReading? = null
+    private var lastDeliveredSequence = 0L
+    private val sampleCoordinator = CpuUsageSampleCoordinator(::readCpuUsageReading)
 
     private val task: Runnable
 
@@ -47,22 +47,22 @@ class CpuUsageSampler(private val collector: DeviceInfoCollector) {
         task = object : Runnable {
             override fun run() {
                 val sampler = selfReference.get() ?: return
-                if (!sampler.running) return
-                val runGeneration = sampler.generation
+                if (!sampler.lifecycle.isRunning) return
+                val runGeneration = sampler.lifecycle.generation
                 sampler.scope.launch {
                     val startedAt = SystemClock.uptimeMillis()
-                    val reading = sampler.read()
+                    val sample = sampler.sampleCoordinator.sample(sampler.useRoot)
                     val elapsed = SystemClock.uptimeMillis() - startedAt
                     withContext(Dispatchers.Main.immediate) {
-                        if (!sampler.running || sampler.generation != runGeneration) return@withContext
-                        if (reading != sampler.lastDeliveredReading) {
-                            sampler.lastDeliveredReading = reading
-                            runCatching { sampler.onSample?.invoke(reading) }
+                        if (!sampler.lifecycle.isCurrent(runGeneration)) return@withContext
+                        if (sample.sequence > sampler.lastDeliveredSequence) {
+                            sampler.lastDeliveredSequence = sample.sequence
+                            sampler.deliverSample(sample)
                         }
-                        if (sampler.running) {
+                        if (sampler.lifecycle.isRunning) {
                             sampler.handler.postDelayed(
                                 sampler.task,
-                                sampler.nextDelay(reading, elapsed),
+                                sampler.nextDelay(sample.reading, elapsed),
                             )
                         }
                     }
@@ -71,48 +71,52 @@ class CpuUsageSampler(private val collector: DeviceInfoCollector) {
         }
     }
 
-    fun start(useRoot: Boolean = false, callback: (CpuUsageReading) -> Unit) {
+    fun start(useRoot: Boolean = false, callback: (CpuUsageSampleResult) -> Unit) {
         stop()
-        generation++
-        running = true
+        lifecycle.start()
         this.useRoot = useRoot
         consecutiveFailures = 0
-        lastDeliveredReading = null
+        lastDeliveredSequence = 0L
         onSample = callback
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         handler.post(task)
     }
 
+    /** Returns the latest sample or shares a read already in progress within the sampling interval. */
+    suspend fun sampleNow(useRoot: Boolean): CpuUsageSampleResult {
+        val runGeneration = lifecycle.generation
+        val sample = sampleCoordinator.sample(useRoot)
+        withContext(Dispatchers.Main.immediate) {
+            if (lifecycle.isCurrent(runGeneration) && sample.sequence > lastDeliveredSequence) {
+                lastDeliveredSequence = sample.sequence
+                deliverSample(sample)
+            }
+        }
+        return sample
+    }
+
     fun stop() {
-        running = false
-        generation++
+        lifecycle.stop()
         useRoot = false
         onSample = null
-        lastDeliveredReading = null
+        lastDeliveredSequence = 0L
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
     }
 
-    private suspend fun read(): CpuUsageReading {
-        return try {
-            if (useRoot) {
-                val rooted = collector.readCpuUsageReading(useRoot = true)
-                if (rooted.coreMetrics.isNotEmpty() || rooted.overallUsage != null) {
-                    rooted
-                } else {
-                    collector.readCpuUsageReading()
-                }
-            } else {
-                collector.readCpuUsageReading()
-            }
+    private suspend fun readCpuUsageReading(useRoot: Boolean) = collector.readCpuUsageReading(useRoot)
+
+    private fun deliverSample(sample: CpuUsageSampleResult) {
+        try {
+            onSample?.invoke(sample)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
-            CpuUsageReading(emptyList(), null)
+            // A callback failure must not end the periodic sampling loop.
         }
     }
 
-    private fun nextDelay(reading: CpuUsageReading, elapsedMs: Long): Long {
+    private fun nextDelay(reading: com.fioiu8.devinfo.core.model.CpuUsageReading, elapsedMs: Long): Long {
         if (reading.overallUsage == null && reading.coreMetrics.none { it.usagePercent != null }) {
             consecutiveFailures++
         } else {

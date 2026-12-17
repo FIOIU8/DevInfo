@@ -18,7 +18,6 @@ import android.content.res.Configuration
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CameraCharacteristics
 import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -30,48 +29,25 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.Settings
 import android.telephony.TelephonyManager
-import android.util.Log
 import android.view.Display
-import android.util.Size
 import com.fioiu8.devinfo.data.BuildConfig
 import com.fioiu8.devinfo.data.identifiers.IdentifierProvider
 import com.fioiu8.devinfo.data.identifiers.NoopIdentifierProvider
-import com.fioiu8.devinfo.core.cpu.CPU_USAGE_SAMPLE_DELAY_MS
-import com.fioiu8.devinfo.core.cpu.CpuTimes
-import com.fioiu8.devinfo.core.cpu.CpuUptimeTimes
-import com.fioiu8.devinfo.core.cpu.calculateCpuUsageFromUptime
-import com.fioiu8.devinfo.core.cpu.formatCpuFrequency
-import com.fioiu8.devinfo.core.cpu.parseCpuIndexes
-import com.fioiu8.devinfo.core.cpu.parseCpuTimes
-import com.fioiu8.devinfo.core.cpu.parseCpuUptime
-import com.fioiu8.devinfo.core.cpu.parseTopCpuUsage
 import com.fioiu8.devinfo.core.model.CpuCoreMetric
 import com.fioiu8.devinfo.core.model.CpuUsageReading
 import com.fioiu8.devinfo.core.root.ROOT_AUTHORIZATION_TIMEOUT_MS
-import com.fioiu8.devinfo.core.root.ROOT_PROBE_COMMAND
 import com.fioiu8.devinfo.core.root.RootAccess
-import com.fioiu8.devinfo.core.root.parseRootProbe
 import com.fioiu8.devinfo.core.model.SecuritySnapshot
-import com.fioiu8.devinfo.core.model.CameraHardwareInfo
 import com.fioiu8.devinfo.core.model.HardwareDetailsSnapshot
-import com.fioiu8.devinfo.core.model.SensorHardwareInfo
 import com.fioiu8.devinfo.core.model.DeviceInfoItem
 import com.fioiu8.devinfo.core.model.InfoCategory
-import java.io.File
 import java.util.Currency
+import java.io.File
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-
-// 热路径（每 2 秒采样）中逐行解析 /proc 使用，提为顶层常量避免每行重复分配
-private val WHITESPACE_SPLIT_REGEX = Regex("\\s+")
-private val CPU_POLICY_DIR_PATTERN = Regex("policy\\d+")
 
 private inline fun safeGet(
     default: String,
@@ -92,7 +68,10 @@ class DeviceInfoCollector(
     private val context: Context,
     private val identifierProvider: IdentifierProvider = NoopIdentifierProvider,
 ) {
+    private val cpuMetricsCollector = CpuMetricsCollector()
+    private val hardwareDetailsCollector = HardwareDetailsCollector(context)
     private val locale: Locale = context.resources.configuration.locales[0]
+    @Volatile private var latestCollectionSession: CollectionSession? = null
 
     // 写于 Default/IO 线程（loadDeviceInfo），读于主线程（appVersionName 懒加载）
     @Volatile private var cachedVersionName: String? = null
@@ -122,9 +101,8 @@ class DeviceInfoCollector(
     /**
      * 一次采集内的共享资源。
      *
-     * 电池广播、内存信息、网络能力、包信息、相机/传感器清单与存储容量这些
-     * binder/IPC 调用代价较高；整次刷新（概览、字段列表、硬件详情三个并行任务）
-     * 只获取一次，既避免重复开销，也保证同一时间点的快照一致性。
+     * 电池广播、内存信息、网络能力、包信息、相机/传感器计数与存储容量由
+     * 一次普通刷新共享，保证概览与设备字段列表来自同一份会话快照。
      */
     class CollectionSession internal constructor(
         internal val batteryIntent: Intent?,
@@ -148,9 +126,11 @@ class DeviceInfoCollector(
         val batteryIntent = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
-        val memoryInfo = ActivityManager.MemoryInfo().also {
-            runCatching {
-                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+        val memoryInfo = ActivityManager.MemoryInfo().also { info ->
+            try {
+                (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+            } catch (_: Exception) {
+                // Keep the system-provided unavailable values when the service cannot be read.
             }
         }
         val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -191,7 +171,7 @@ class DeviceInfoCollector(
             externalStorageFreeBytes = runCatching { externalDir.freeSpace }.getOrNull(),
             dataStorageTotalBytes = runCatching { dataDir.totalSpace }.getOrNull(),
             dataStorageFreeBytes = runCatching { dataDir.freeSpace }.getOrNull(),
-        )
+        ).also { latestCollectionSession = it }
     }
 
     suspend fun collectDeviceInfo(): List<DeviceInfoItem> = withContext(Dispatchers.IO) {
@@ -206,58 +186,17 @@ class DeviceInfoCollector(
     }
 
     /** Reads camera characteristics and the static sensor inventory without opening the camera. */
-    suspend fun collectHardwareDetails(): HardwareDetailsSnapshot = withContext(Dispatchers.IO) {
-        collectHardwareDetails(newCollectionSession())
+    suspend fun collectHardwareDetails(): HardwareDetailsSnapshot {
+        val session = latestCollectionSession
+        return if (session != null) {
+            hardwareDetailsCollector.collect(session)
+        } else {
+            hardwareDetailsCollector.collect()
+        }
     }
 
     suspend fun collectHardwareDetails(session: CollectionSession): HardwareDetailsSnapshot =
-        withContext(Dispatchers.IO) {
-            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-            val cameraIds = session.cameraIds
-            val cameras = cameraIds.orEmpty().map { id ->
-                val characteristics = try {
-                    cameraManager?.getCameraCharacteristics(id)
-                } catch (_: Exception) {
-                    null
-                }
-                val pixelArray: Size? = characteristics?.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-                val physicalSize = characteristics?.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-                CameraHardwareInfo(
-                    id = id,
-                    characteristicsAvailable = characteristics != null,
-                    lensFacing = characteristics?.get(CameraCharacteristics.LENS_FACING),
-                    focalLengthsMm = characteristics
-                        ?.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
-                        ?.toList()
-                        .orEmpty(),
-                    physicalWidthMm = physicalSize?.width,
-                    physicalHeightMm = physicalSize?.height,
-                    pixelWidth = pixelArray?.width,
-                    pixelHeight = pixelArray?.height,
-                    sensorOrientationDegrees = characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION)
-                )
-            }
-            val sensorList = session.sensorList
-            val sensors = sensorList.orEmpty()
-                .map { sensor ->
-                    SensorHardwareInfo(
-                        name = sensor.name,
-                        vendor = sensor.vendor,
-                        type = sensor.type,
-                        typeName = sensor.stringType,
-                        maxRange = sensor.maximumRange.takeIf { it.isFinite() },
-                        resolution = sensor.resolution.takeIf { it.isFinite() },
-                        powerMilliAmps = sensor.power.takeIf { it.isFinite() },
-                        minDelayMicros = sensor.minDelay.takeIf { it >= 0 }
-                    )
-                }
-            HardwareDetailsSnapshot(
-                cameras = cameras,
-                sensors = sensors,
-                cameraAccessAvailable = cameraIds != null,
-                sensorAccessAvailable = sensorList != null
-            )
-        }
+        hardwareDetailsCollector.collect(session)
 
     /** Reads one item at a time so the UI can publish successful results in source order. */
     suspend fun collectDeviceInfo(onItem: suspend (DeviceInfoItem) -> Unit) = withContext(Dispatchers.IO) {
@@ -518,405 +457,24 @@ class DeviceInfoCollector(
         }.getOrNull()
     )
 
-    fun getCpuFrequency(): String? = readFrequency(*cpuFrequencyPaths(0).toTypedArray())
+    fun getCpuFrequency(): String? = cpuMetricsCollector.getCpuFrequency()
 
-    suspend fun getCpuCoreMetrics(): List<CpuCoreMetric> = readCpuUsageReading().coreMetrics
+    suspend fun getCpuCoreMetrics(): List<CpuCoreMetric> = cpuMetricsCollector.getCpuCoreMetrics()
 
-    /**
-     * 一次采样同时产出每核与总体占用率。
-     *
-     * `/proc/stat` 每帧只读一次：旧实现先取每核、再在缺少 usage 时调用
-     * [getCpuUsagePercent] 重新读取两帧，导致同一采样周期最多 4 次文件读取，
-     * 在不允许读取 /proc 的设备上还会触发两次 `top` 子进程。
-     */
-    suspend fun readCpuUsageReading(useRoot: Boolean = false): CpuUsageReading {
-        return try {
-            if (useRoot) {
-                val first = readCpuStatSampleWithRoot() ?: return CpuUsageReading(emptyList(), null)
-                delay(CPU_USAGE_SAMPLE_DELAY_MS)
-                val second = readCpuStatSampleWithRoot()
-                buildCpuReading(first, second, fallbackToTopology = false)
-            } else {
-                val first = readCpuStatSample()
-                val firstUptime = if (first == null) readCpuUptime() else null
-                if (first == null && firstUptime == null) {
-                    return CpuUsageReading(emptyList(), readCpuUsageFromTop())
-                }
-                delay(CPU_USAGE_SAMPLE_DELAY_MS)
-                if (first != null) {
-                    buildCpuReading(first, readCpuStatSample(), fallbackToTopology = true)
-                } else {
-                    val secondUptime = readCpuUptime()
-                    CpuUsageReading(
-                        emptyList(),
-                        if (firstUptime != null && secondUptime != null) {
-                            calculateCpuUsageFromUptime(
-                                first = firstUptime,
-                                second = secondUptime,
-                                cpuCount = cpuIndexes.size.coerceAtLeast(1)
-                            )
-                        } else {
-                            null
-                        }
-                    )
-                }
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            CpuUsageReading(emptyList(), null)
-        }
-    }
+    suspend fun readCpuUsageReading(useRoot: Boolean = false): CpuUsageReading =
+        cpuMetricsCollector.readCpuUsageReading(useRoot)
 
-    private fun buildCpuReading(
-        first: CpuStatSample,
-        second: CpuStatSample?,
-        fallbackToTopology: Boolean,
-    ): CpuUsageReading {
-        if (second == null) {
-            return CpuUsageReading(if (fallbackToTopology) getCpuCoreTopologyMetrics() else emptyList(), null)
-        }
-        val indexes = (first.perCore.keys + second.perCore.keys).toSortedSet()
-        val metrics = indexes.map { index ->
-            CpuCoreMetric(
-                index = index,
-                frequency = getCpuCoreFrequency(index),
-                usagePercent = cpuUsagePercent(first.perCore[index], second.perCore[index])
-            )
-        }
-        return CpuUsageReading(
-            coreMetrics = metrics.ifEmpty {
-                if (fallbackToTopology) getCpuCoreTopologyMetrics() else emptyList()
-            },
-            overallUsage = cpuUsagePercent(first.total, second.total)
-        )
-    }
+    suspend fun requestRootAccess(timeoutMs: Long = ROOT_AUTHORIZATION_TIMEOUT_MS): RootAccess =
+        cpuMetricsCollector.requestRootAccess(timeoutMs)
 
-    private fun cpuUsagePercent(first: CpuTimes?, second: CpuTimes?): Float? {
-        if (first == null || second == null) return null
-        val totalDelta = second.total - first.total
-        val idleDelta = second.idle - first.idle
-        return if (totalDelta <= 0L) {
-            null
-        } else {
-            ((totalDelta - idleDelta).toFloat() / totalDelta * 100f).coerceIn(0f, 100f)
-        }
-    }
-
-    private data class CpuStatSample(
-        val perCore: Map<Int, CpuTimes>,
-        val total: CpuTimes?,
-    )
-
-    private fun readCpuStatSample(): CpuStatSample? = parseCpuStatLines(readLines("/proc/stat"))
-
-    private fun readCpuStatSampleWithRoot(): CpuStatSample? =
-        parseCpuStatLines(readLinesWithRoot("/proc/stat"))
-
-    private fun parseCpuStatLines(lines: List<String>): CpuStatSample? {
-        if (lines.isEmpty()) return null
-        val perCore = mutableMapOf<Int, CpuTimes>()
-        var total: CpuTimes? = null
-        for (line in lines) {
-            val parts = line.trim().split(WHITESPACE_SPLIT_REGEX)
-            val label = parts.firstOrNull() ?: continue
-            if (label == "cpu") {
-                total = parseCpuTimes(parts.drop(1))
-                continue
-            }
-            if (!label.startsWith("cpu")) continue
-            val index = label.removePrefix("cpu").toIntOrNull() ?: continue
-            parseCpuTimes(parts.drop(1))?.let { perCore[index] = it }
-        }
-        return if (perCore.isEmpty() && total == null) null else CpuStatSample(perCore, total)
-    }
-
-    /**
-     * 用户主动发起的授权请求：等待用户在管理器里操作期间可被取消。
-     *
-     * 它是唯一的 Root 探测入口——「已授权」这件事只能由一次真实的 `su` 往返证明，因此没有
-     * 单独的「快速探测」方法：那只会多出一次无意义的 su 调用。
-     *
-     * 与 [runSu] 的两点差异都是有意的：
-     * - 等待退出用轮询 + `ensureActive()`，因此协程取消在 [PROCESS_POLL_INTERVAL_MS] 内生效
-     *   （`waitFor` 的阻塞调用无法被协程取消打断）；
-     * - 超时用 [ROOT_AUTHORIZATION_TIMEOUT_MS]（30 秒）而不是 5 秒，因为这里可能一直在等用户
-     *   去管理器里确认。
-     *
-     * 取消不算失败：进程在这里被强杀，[CancellationException] 原样向上抛，由调用方决定 UI 行为。
-     */
-    suspend fun requestRootAccess(timeoutMs: Long = ROOT_AUTHORIZATION_TIMEOUT_MS): RootAccess {
-        val process = spawnSu(ROOT_PROBE_COMMAND)
-            ?: return parseRootProbe(spawnFailed = true, timedOut = false, exitCode = -1, output = "")
-
-        val lines = mutableListOf<String>()
-        val readerDone = CountDownLatch(1)
-        startOutputDrain(process, lines, readerDone)
-
-        return try {
-            val exited = awaitExitCancellable(process, timeoutMs)
-            if (exited) {
-                // 进程已退出，读取线程只剩收尾，无需再等一个完整超时
-                readerDone.await(READER_DRAIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            }
-            parseRootProbe(
-                spawnFailed = false,
-                timedOut = !exited,
-                exitCode = if (exited) process.exitValue() else -1,
-                output = synchronized(lines) { lines.joinToString("\n") },
-            )
-        } finally {
-            // 取消与超时都经过这里：离开前不给设备留下一个挂着的 su 进程
-            if (process.isAlive) process.destroyForcibly()
-        }
-    }
-
-    /**
-     * 分片等待进程退出，使协程取消有明确上界。
-     *
-     * 每次只等一小段并在片段之间检查取消；若直接 `waitFor(整个超时)`，取消要等到它返回才可能
-     * 被察觉，30 秒的授权上限会变成 30 秒不可中断的阻塞。
-     *
-     * @return true 表示进程已退出；false 表示到期限仍未退出
-     */
-    private suspend fun awaitExitCancellable(process: Process, timeoutMs: Long): Boolean =
-        withContext(Dispatchers.IO) {
-            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-            var exited = false
-            while (!exited) {
-                val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
-                if (remainingMs <= 0L) break
-                if (process.waitFor(minOf(PROCESS_POLL_INTERVAL_MS, remainingMs), TimeUnit.MILLISECONDS)) {
-                    exited = true
-                } else {
-                    coroutineContext.ensureActive()
-                }
-            }
-            exited
-        }
-
-    /** 一次 su 调用的原始观察结果，交 [parseRootProbe] 判定。 */
-    private data class SuRunResult(
-        val spawnFailed: Boolean,
-        val timedOut: Boolean,
-        val exitCode: Int,
-        val lines: List<String>,
-    ) {
-        val output: String get() = lines.joinToString("\n")
-    }
-
-    /**
-     * 以 root 执行一条命令并收集原始结果。
-     *
-     * 本方法不抛异常——失败以 [SuRunResult] 表达，保持调用方「读不到就返回空」的契约。
-     *
-     * 不可取消：调用方是已经授过权的内部读取（5 秒上限），不需要等用户操作。需要可取消的授权
-     * 路径用 [requestRootAccess]。
-     */
-    private fun runSu(command: String, timeoutMs: Long): SuRunResult {
-        val process = spawnSu(command)
-            ?: return SuRunResult(spawnFailed = true, timedOut = false, exitCode = -1, lines = emptyList())
-
-        val lines = mutableListOf<String>()
-        val readerDone = CountDownLatch(1)
-        val readerThread = startOutputDrain(process, lines, readerDone)
-
-        return try {
-            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly()
-                readerThread.interrupt()
-                SuRunResult(
-                    spawnFailed = false,
-                    timedOut = true,
-                    exitCode = -1,
-                    lines = synchronized(lines) { lines.toList() },
-                )
-            } else {
-                // 进程已退出，读取线程只剩收尾，无需再等一个完整超时
-                readerDone.await(READER_DRAIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                SuRunResult(
-                    spawnFailed = false,
-                    timedOut = false,
-                    exitCode = process.exitValue(),
-                    lines = synchronized(lines) { lines.toList() },
-                )
-            }
-        } catch (_: Exception) {
-            SuRunResult(spawnFailed = false, timedOut = false, exitCode = -1, lines = emptyList())
-        } finally {
-            if (process.isAlive) process.destroyForcibly()
-        }
-    }
-
-    /** 启动 `su -c <command>`；返回 null 表示进程未能启动（典型为 ENOENT）。 */
-    private fun spawnSu(command: String): Process? = try {
-        ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-    } catch (_: Exception) {
-        // 典型为 ENOENT：su 不存在，或对调用者不可见（KernelSU 未授权时即如此）
-        null
-    }
-
-    /**
-     * 另起线程读取合并后的 stdout + stderr。
-     *
-     * 必须是独立线程：`readLine()`/`useLines()` 是阻塞调用，协程超时无法中断它们，su 挂起时
-     * 会永久占住调用线程。行数上限 [MAX_ROOT_OUTPUT_LINES] 避免无界增长。
-     */
-    private fun startOutputDrain(
-        process: Process,
-        lines: MutableList<String>,
-        done: CountDownLatch,
-    ): Thread = Thread {
-        runCatching {
-            process.inputStream.bufferedReader().useLines { output ->
-                output.forEach { line ->
-                    synchronized(lines) {
-                        if (lines.size < MAX_ROOT_OUTPUT_LINES) lines += line
-                    }
-                }
-            }
-        }
-        done.countDown()
-    }.apply {
-        isDaemon = true
-        start()
-    }
-
-    /** 通过 Root 权限读取 /proc/stat 并计算每核心占用率 */
     suspend fun getCpuCoreMetricsWithRoot(): List<CpuCoreMetric> =
-        readCpuUsageReading(useRoot = true).coreMetrics
+        cpuMetricsCollector.getCpuCoreMetricsWithRoot()
 
-    /** 通过 root 读取一个文件的内容行；读不到时返回空列表，失败原因由 [runSu] 记录。 */
-    private fun readLinesWithRoot(path: String): List<String> =
-        runSu("cat $path", ROOT_COMMAND_TIMEOUT_MS).lines
+    fun getGpuFrequency(): String? = cpuMetricsCollector.getGpuFrequency()
 
-    fun getGpuFrequency(): String? = readFrequency(
-        "/sys/class/kgsl/kgsl-3d0/gpuclk",
-        "/sys/class/devfreq/1c00000.qcom,kgsl-3d0/cur_freq",
-        "/sys/class/devfreq/mali/cur_freq",
-        "/sys/devices/platform/17000000.gpu/devfreq/17000000.gpu/cur_freq"
-    )
+    suspend fun getCpuUsagePercent(): Float? = cpuMetricsCollector.getCpuUsagePercent()
 
-    suspend fun getCpuUsagePercent(): Float? = readCpuUsageReading().overallUsage
-
-    fun getGpuUsagePercent(): Float? = readFirstLine(
-        "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
-        "/sys/class/devfreq/1c00000.qcom,kgsl-3d0/load",
-        "/sys/class/devfreq/mali/load"
-    )?.trim()?.removeSuffix("%")?.toFloatOrNull()?.coerceIn(0f, 100f)
-
-    private fun readFrequency(vararg paths: String): String? {
-        val raw = readFirstLine(*paths)?.trim()?.toLongOrNull() ?: return null
-        return formatCpuFrequency(raw)
-    }
-
-    private fun getCpuCoreFrequency(index: Int): String? = readFrequency(*cpuFrequencyPaths(index).toTypedArray())
-
-    /** Vendors expose frequency through either per-core nodes or policy nodes. */
-    private val cpuFrequencyPathsCache = HashMap<Int, List<String>>()
-
-    // CPU 拓扑在运行期不变；该函数原被每核每 2 秒调用一次，每次全量扫描
-    // /sys/devices/system/cpu/cpufreq 并逐 policy 读 related_cpus，代价过高
-    private fun cpuFrequencyPaths(index: Int): List<String> = synchronized(cpuFrequencyPathsCache) {
-        cpuFrequencyPathsCache.getOrPut(index) { buildCpuFrequencyPaths(index) }
-    }
-
-    private fun buildCpuFrequencyPaths(index: Int): List<String> = buildList {
-        add("/sys/devices/system/cpu/cpu${index}/cpufreq/scaling_cur_freq")
-        add("/sys/devices/system/cpu/cpu${index}/cpufreq/cpuinfo_cur_freq")
-
-        val policyRoot = File("/sys/devices/system/cpu/cpufreq")
-        policyRoot.listFiles()
-            ?.filter { it.name.matches(CPU_POLICY_DIR_PATTERN) }
-            ?.sortedBy { it.name }
-            ?.forEach { policy ->
-                val related = readFirstLine(
-                    File(policy, "related_cpus").path,
-                    File(policy, "affected_cpus").path
-                )
-                if (parseCpuIndexes(related).contains(index)) {
-                    add(File(policy, "scaling_cur_freq").path)
-                    add(File(policy, "cpuinfo_cur_freq").path)
-                }
-            }
-    }
-
-    /**
-     * Android vendors may deny third-party access to /proc/stat. Keep the core topology
-     * and frequencies visible; overall usage is sampled separately through /proc/uptime.
-     */
-    private fun getCpuCoreTopologyMetrics(): List<CpuCoreMetric> {
-        return cpuIndexes.map { index ->
-            CpuCoreMetric(index = index, frequency = getCpuCoreFrequency(index), usagePercent = null)
-        }
-    }
-
-    // CPU 拓扑在运行期不变；首次调用时计算并缓存（lazy 默认线程安全），
-    // 避免每 2 秒采样都全量扫描 /sys/devices/system/cpu/online 与 cpufreq 目录。
-    private val cpuIndexes: List<Int> by lazy { computeCpuIndexes() }
-
-    private fun computeCpuIndexes(): List<Int> = parseCpuIndexes(
-            readFirstLine("/sys/devices/system/cpu/online")
-                ?: readFirstLine("/sys/devices/system/cpu/present")
-        )
-            .ifEmpty {
-                runCatching {
-                    File("/sys/devices/system/cpu")
-                        .listFiles()
-                        ?.mapNotNull { directory ->
-                            directory.name
-                                .removePrefix("cpu")
-                                .toIntOrNull()
-                        }
-                        ?.sorted()
-                        .orEmpty()
-                }.getOrDefault(emptyList())
-            }
-            .ifEmpty {
-                (0 until Runtime.getRuntime().availableProcessors().coerceAtLeast(1)).toList()
-            }
-
-    private fun readFirstLine(vararg paths: String): String? = paths.firstNotNullOfOrNull { path ->
-        // Do not call isFile/canRead first: SELinux-backed proc/sysfs nodes can
-        // reject those metadata checks while still allowing the actual read.
-        // Note: ProcessBuilder-based shell fallback was attempted but the child
-        // process inherits the app's SELinux context, so cat/top are equally denied.
-        runCatching {
-            File(path).bufferedReader().use { it.readLine() }
-        }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }
-    }
-
-    private fun readLines(path: String): List<String> = runCatching {
-        // Android 8.0+ SELinux denies untrusted_app direct read of /proc/stat;
-        // the shell fallback was ineffective (child inherits app context).
-        File(path).bufferedReader().useLines { it.toList() }
-    }.getOrDefault(emptyList())
-
-    private fun readCpuUptime(): CpuUptimeTimes? = parseCpuUptime(readFirstLine("/proc/uptime"))
-
-    /**
-     * Some Android 15 vendor builds deny app access to all useful /proc CPU counters,
-     * while still allowing the system top binary. Its summary line is scaled by the
-     * online-core count, so derive a normalized percentage from total and idle time.
-     */
-    private fun readCpuUsageFromTop(): Float? = runCatching {
-        val process = ProcessBuilder("top", "-b", "-n", "1", "-m", "1")
-            .redirectErrorStream(true)
-            .start()
-        try {
-            if (!process.waitFor(TOP_COMMAND_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                process.destroyForcibly()
-                return@runCatching null
-            }
-            process.inputStream.bufferedReader().useLines { lines ->
-                // Android 15 can expose top while filtering its global counters. On affected
-                // builds the summary is always entirely idle, which is not a valid reading.
-                lines.mapNotNull(::parseTopCpuUsage).firstOrNull { it > 0f }
-            }
-        } finally {
-            process.destroy()
-        }
-    }.getOrNull()
+    fun getGpuUsagePercent(): Float? = cpuMetricsCollector.getGpuUsagePercent()
 
     private fun getUptime(): String = safeGet(statusUnknown) {
         val totalMinutes = SystemClock.elapsedRealtime() / 60_000
@@ -1294,6 +852,13 @@ class DeviceInfoCollector(
             ?: statusUnknown
     }
 
+    private fun readFirstLine(vararg paths: String): String? = paths.firstNotNullOfOrNull { path ->
+        runCatching { File(path).bufferedReader().use { it.readLine() } }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
+
     private fun getPowerSaveMode(): String = safeGet(statusUnknown) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
             ?: return@safeGet statusUnknown
@@ -1410,26 +975,4 @@ class DeviceInfoCollector(
         )
     }
 
-    private companion object {
-        const val TOP_COMMAND_TIMEOUT_MS = 1_500L
-
-        /**
-         * 已授权后读取 /proc、/sys 的上限。实测 su 往返 40–49 ms（max 72 ms），
-         * 因此这里有数量级以上的余量。
-         */
-        const val ROOT_COMMAND_TIMEOUT_MS = 5_000L
-
-        /** 进程已退出后等待读取线程收尾的时间。 */
-        const val READER_DRAIN_TIMEOUT_MS = 1_000L
-
-        /**
-         * 可取消等待的检查间隔。
-         *
-         * 它是「点取消后多久真正停手」的上界：实测授权失败 5–19 ms、成功往返 40–49 ms，因此
-         * 100 ms 的粒度不会让用户感到延迟，同时避免忙等。
-         */
-        const val PROCESS_POLL_INTERVAL_MS = 100L
-
-        const val MAX_ROOT_OUTPUT_LINES = 512
-    }
 }

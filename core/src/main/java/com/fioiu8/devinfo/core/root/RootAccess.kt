@@ -17,7 +17,6 @@ package com.fioiu8.devinfo.core.root
  * - 已授权时 `su -c` 往返 40–49 ms（max 72 ms），无「调用中弹窗」阶段。
  */
 sealed interface RootAccess {
-
     /** `su` 以 0 退出且输出符合预期。 */
     data object Granted : RootAccess
 

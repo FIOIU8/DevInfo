@@ -39,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -94,15 +95,17 @@ fun HardwareDetailsPage(
     itemsState: List<ItemWithVisibility>,
     isLoading: Boolean,
     overviewSnapshot: StateFlow<OverviewSnapshot>,
-    hardwareDetails: StateFlow<HardwareDetailsSnapshot>,
+    hardwareDetailsState: StateFlow<HardwareDetailsUiState>,
     motionSensors: StateFlow<MotionSensorSnapshot>,
     initialPage: HardwareDetailPage,
     maskSensitive: Boolean = true,
     onRefresh: suspend () -> Unit,
+    onRetryHardwareDetails: () -> Unit,
     onSensorPageVisibilityChanged: (Boolean) -> Unit
 ) {
     val overview by overviewSnapshot.collectAsStateWithLifecycle()
-    val hardware by hardwareDetails.collectAsStateWithLifecycle()
+    val detailsState by hardwareDetailsState.collectAsStateWithLifecycle()
+    val hardware = detailsState.snapshot
     val itemsByPage = remember(itemsState) {
         itemsState
             .groupBy { it.item.hardwareDetailPage() }
@@ -144,50 +147,89 @@ fun HardwareDetailsPage(
         onDispose { onSensorPageVisibilityChanged(false) }
     }
 
-    DevInfoPullToRefresh(
-        isRefreshing = isRefreshing,
-        onRefresh = { isRefreshing = true },
-        modifier = Modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+    Column(modifier = Modifier.fillMaxSize()) {
+        HardwareDetailsStatus(detailsState, onRetryHardwareDetails)
+        DevInfoPullToRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = { isRefreshing = true },
+            modifier = Modifier.weight(1f),
         ) {
-            if (isLoading && itemsState.isEmpty()) {
-                item(key = "loading") {
-                    EmptyState(stringResource(R.string.overview_loading))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+            ) {
+                if (isLoading && itemsState.isEmpty()) {
+                    item(key = "loading") {
+                        EmptyState(stringResource(R.string.overview_loading))
+                    }
+                }
+                hardwarePages.forEach { page ->
+                    stickyHeader(key = "section:${page.name}") {
+                        DevInfoSegmentHeader(stringResource(page.titleRes()))
+                    }
+                    hardwarePageItems(
+                        page = page,
+                        items = itemsByPage[page].orEmpty(),
+                        overview = overview,
+                        hardware = hardware,
+                        motionSensors = motionSensors,
+                        resources = resources,
+                        clipboard = clipboard,
+                        coroutineScope = scope,
+                        showMessage = showMessage,
+                        maskSensitive = maskSensitive,
+                        revealedKeys = revealedKeys,
+                        onToggleReveal = { key ->
+                            revealedKeys = if (key in revealedKeys) {
+                                revealedKeys - key
+                            } else {
+                                revealedKeys + key
+                            }
+                        },
+                    )
+                }
+                item(key = "bottom_spacer") {
+                    Spacer(Modifier.height(4.dp))
                 }
             }
-            hardwarePages.forEach { page ->
-                stickyHeader(key = "section:${page.name}") {
-                    DevInfoSegmentHeader(stringResource(page.titleRes()))
-                }
-                hardwarePageItems(
-                    page = page,
-                    items = itemsByPage[page].orEmpty(),
-                    overview = overview,
-                    hardware = hardware,
-                    motionSensors = motionSensors,
-                    resources = resources,
-                    clipboard = clipboard,
-                    coroutineScope = scope,
-                    showMessage = showMessage,
-                    maskSensitive = maskSensitive,
-                    revealedKeys = revealedKeys,
-                    onToggleReveal = { key ->
-                        revealedKeys = if (key in revealedKeys) {
-                            revealedKeys - key
-                        } else {
-                            revealedKeys + key
-                        }
-                    },
-                )
-            }
-            item(key = "bottom_spacer") {
-                Spacer(Modifier.height(4.dp))
-            }
+        }
+    }
+}
+
+/** Keeps feedback visible when the route opens directly at a lower hardware section. */
+@Composable
+private fun HardwareDetailsStatus(state: HardwareDetailsUiState, onRetry: () -> Unit) {
+    if (state.isLoading) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            Text(
+                text = stringResource(
+                    if (state.hasLoaded) R.string.hardware_details_refreshing else R.string.hardware_details_loading,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (state.hasError) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    if (state.hasLoaded) R.string.hardware_details_refresh_failed else R.string.hardware_details_load_failed,
+                ),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }
     }
 }

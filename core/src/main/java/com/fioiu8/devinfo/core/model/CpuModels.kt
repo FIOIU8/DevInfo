@@ -12,7 +12,7 @@ package com.fioiu8.devinfo.core.model
 data class CpuCoreMetric(
     val index: Int,
     val frequency: String?,
-    val usagePercent: Float?
+    val usagePercent: Float?,
 )
 
 /**
@@ -20,7 +20,7 @@ data class CpuCoreMetric(
  */
 data class CpuUsageReading(
     val coreMetrics: List<CpuCoreMetric>,
-    val overallUsage: Float?
+    val overallUsage: Float?,
 )
 
 /**
@@ -28,7 +28,7 @@ data class CpuUsageReading(
  */
 data class CpuUsageSample(
     val timestampMillis: Long,
-    val valuesByCore: Map<Int, Float>
+    val valuesByCore: Map<Int, Float>,
 )
 
 /**
@@ -37,7 +37,7 @@ data class CpuUsageSample(
 data class SecuritySnapshot(
     val securityPatch: String?,
     val lockScreenEnabled: Boolean?,
-    val usbDebuggingEnabled: Boolean?
+    val usbDebuggingEnabled: Boolean?,
 )
 
 /**
@@ -49,7 +49,7 @@ data class LiveHardwareSnapshot(
     val brightnessPercent: Int? = null,
     val storageReadSpeedMbps: Int? = null,
     val storageAverageReadSpeedMbps: Int? = null,
-    val wifiRssiDbm: Int? = null
+    val wifiRssiDbm: Int? = null,
 )
 
 /**
@@ -69,5 +69,5 @@ data class OverviewSnapshot(
     val securityPatch: String? = null,
     val lockScreenEnabled: Boolean? = null,
     val usbDebuggingEnabled: Boolean? = null,
-    val hardware: LiveHardwareSnapshot = LiveHardwareSnapshot()
+    val hardware: LiveHardwareSnapshot = LiveHardwareSnapshot(),
 )

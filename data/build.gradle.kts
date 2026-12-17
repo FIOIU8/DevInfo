@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = "com.fioiu8.devinfo.data"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     defaultConfig {
         minSdk = 31
@@ -34,10 +39,6 @@ dependencies {
     // AndroidX
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
-
-    // Compose UI graphics (for Color in ThemeColor enum)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.compose.ui.graphics)
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)

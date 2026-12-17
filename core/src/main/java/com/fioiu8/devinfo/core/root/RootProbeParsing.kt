@@ -35,10 +35,11 @@ const val ROOT_AUTHORIZATION_TIMEOUT_MS = 30_000L
  * 只是提示而非契约：各管理器的措辞不稳定，因此匹配不到时降级为 [RootAccess.Unknown]，
  * 不会把「未知失败」误报成「被拒绝」。
  */
-private val DENIAL_HINT_REGEX = Regex(
-    "denied|permission|not allowed|拒绝|未授权|没有权限",
-    RegexOption.IGNORE_CASE,
-)
+private val DENIAL_HINT_REGEX =
+    Regex(
+        "denied|permission|not allowed|拒绝|未授权|没有权限",
+        RegexOption.IGNORE_CASE,
+    )
 
 /**
  * 把一次 `su` 调用的原始观察结果映射为 [RootAccess]。
@@ -61,10 +62,11 @@ fun parseRootProbe(
     exitCode: Int,
     output: String,
     expected: String = ROOT_PROBE_EXPECTED_OUTPUT,
-): RootAccess = when {
-    spawnFailed -> RootAccess.NoSuEntryPoint
-    timedOut -> RootAccess.TimedOut
-    exitCode == 0 -> if (output.trim() == expected) RootAccess.Granted else RootAccess.Unknown
-    DENIAL_HINT_REGEX.containsMatchIn(output) -> RootAccess.Denied
-    else -> RootAccess.Unknown
-}
+): RootAccess =
+    when {
+        spawnFailed -> RootAccess.NoSuEntryPoint
+        timedOut -> RootAccess.TimedOut
+        exitCode == 0 -> if (output.trim() == expected) RootAccess.Granted else RootAccess.Unknown
+        DENIAL_HINT_REGEX.containsMatchIn(output) -> RootAccess.Denied
+        else -> RootAccess.Unknown
+    }

@@ -12,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MotionLevelTest {
-
     @Test
     fun `system animations disabled forces off`() {
         MotionLevel.entries.forEach { level ->

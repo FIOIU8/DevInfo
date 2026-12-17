@@ -104,6 +104,10 @@
     <string name="hardware_camera_pixel_array">画素配列</string>
     <string name="hardware_camera_sensor_size">センサーサイズ</string>
     <string name="hardware_camera_summary">Android から取得できるカメラの仕様</string>
+    <string name="hardware_details_loading">カメラとセンサーの詳細を読み込み中</string>
+    <string name="hardware_details_refreshing">ハードウェア情報を更新中</string>
+    <string name="hardware_details_load_failed">ハードウェア情報を取得できません。再試行してください</string>
+    <string name="hardware_details_refresh_failed">更新に失敗しました。前回取得した情報を表示しています</string>
     <string name="hardware_copy_value">値をコピー</string>
     <string name="hardware_cpu_frequency">現在の CPU 周波数</string>
     <string name="hardware_cpu_usage">CPU 使用率</string>
