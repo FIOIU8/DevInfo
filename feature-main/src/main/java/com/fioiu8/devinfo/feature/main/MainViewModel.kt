@@ -134,8 +134,8 @@ class MainViewModel(
     init {
         // PackageManager 查询是阻塞调用；预取到 IO 线程，避免首次打开设置页时卡在主线程。
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { collector.getAppVersionName() }
-            runCatching { collector.getAppVersionCode() }
+            collector.getAppVersionName()
+            collector.getAppVersionCode()
         }
     }
 

@@ -27,7 +27,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: ./gradlew testDebugUnitTest :core:test --stacktrace
 
       - name: Run ktlint check
         run: ./gradlew ktlintCheck --stacktrace

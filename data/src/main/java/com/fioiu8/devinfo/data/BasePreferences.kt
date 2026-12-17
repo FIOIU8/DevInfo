@@ -39,11 +39,14 @@ abstract class BasePreferences<T : CharSequence>(
         key: T,
         defaultValue: V,
     ): PersistentValue<V> {
-        val values = defaultValue.declaringJavaClass.enumConstants.orEmpty()
+        val enumClass: Class<*> = defaultValue.javaClass
+        val values = enumClass.getEnumConstants().orEmpty()
         return persistentValue(
             key = key,
             deserialize = { storedValue ->
-                values.firstOrNull { it.name == storedValue } ?: defaultValue
+                @Suppress("UNCHECKED_CAST")
+                val matchingValue = values.firstOrNull { (it as Enum<*>).name == storedValue } as? V
+                matchingValue ?: defaultValue
             },
             serialize = { it.name },
         )

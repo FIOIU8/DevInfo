@@ -50,7 +50,12 @@ gradle.taskGraph.whenReady {
 
 android {
     namespace = "com.fioiu8.devinfo"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     signingConfigs {
         create("release") {
