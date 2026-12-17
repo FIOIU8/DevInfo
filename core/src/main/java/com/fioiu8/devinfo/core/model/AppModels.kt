@@ -13,7 +13,9 @@ package com.fioiu8.devinfo.core.model
  * [isDynamic] is an explicit flag instead of a `name.startsWith("DYNAMIC")` check, so
  * adding or renaming an entry cannot silently change which modes use dynamic color.
  */
-enum class ThemeMode(val isDynamic: Boolean) {
+enum class ThemeMode(
+    val isDynamic: Boolean,
+) {
     SYSTEM(isDynamic = false),
     LIGHT(isDynamic = false),
     DARK(isDynamic = false),
@@ -42,7 +44,7 @@ enum class ThemeColor {
     BROWN,
     BLUE_GREY,
     SAKURA,
-    DARK
+    DARK,
 }
 
 /**
@@ -83,7 +85,7 @@ enum class InfoCategory {
     STORAGE,
     BATTERY,
     NETWORK,
-    APP
+    APP,
 }
 
 /**
@@ -93,7 +95,7 @@ data class DeviceInfoItem(
     val key: String,
     val keyResId: Int,
     val value: String,
-    val category: InfoCategory
+    val category: InfoCategory,
 )
 
 /**
@@ -102,5 +104,5 @@ data class DeviceInfoItem(
  */
 data class ItemWithVisibility(
     val item: DeviceInfoItem,
-    val visible: Boolean = false
+    val visible: Boolean = false,
 )

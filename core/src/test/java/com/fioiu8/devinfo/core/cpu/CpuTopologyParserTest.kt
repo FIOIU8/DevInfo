@@ -18,7 +18,6 @@ import org.junit.Test
  * 以及受限构建下把全部核心报告为空闲的 top 摘要。改动解析逻辑必须先让本文件失败。
  */
 class CpuTopologyParserTest {
-
     @Test
     fun parsesContiguousCpuTopology() {
         assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7), parseCpuIndexes("0-7"))
@@ -117,22 +116,24 @@ class CpuTopologyParserTest {
     @Test
     fun calculatesOverallUsageFromProcUptime() {
         // elapsed = 100s，idle 增量 = 50s；单核可用时间为 100s → 50%
-        val usage = calculateCpuUsageFromUptime(
-            first = CpuUptimeTimes(100.0, 100.0),
-            second = CpuUptimeTimes(200.0, 150.0),
-            cpuCount = 1
-        )
+        val usage =
+            calculateCpuUsageFromUptime(
+                first = CpuUptimeTimes(100.0, 100.0),
+                second = CpuUptimeTimes(200.0, 150.0),
+                cpuCount = 1,
+            )
         assertEquals(50f, requireNotNull(usage), 0.001f)
     }
 
     @Test
     fun scalesUptimeUsageByCpuCount() {
         // 八核：可用时间 800s，其中 idle 50s → (800-50)/800 = 93.75%
-        val usage = calculateCpuUsageFromUptime(
-            first = CpuUptimeTimes(100.0, 100.0),
-            second = CpuUptimeTimes(200.0, 150.0),
-            cpuCount = 8
-        )
+        val usage =
+            calculateCpuUsageFromUptime(
+                first = CpuUptimeTimes(100.0, 100.0),
+                second = CpuUptimeTimes(200.0, 150.0),
+                cpuCount = 8,
+            )
         assertEquals(93.75f, requireNotNull(usage), 0.001f)
     }
 
@@ -143,25 +144,26 @@ class CpuTopologyParserTest {
             calculateCpuUsageFromUptime(
                 first = CpuUptimeTimes(100.0, 100.0),
                 second = CpuUptimeTimes(100.0, 100.0),
-                cpuCount = 1
-            )
+                cpuCount = 1,
+            ),
         )
         assertNull(
             calculateCpuUsageFromUptime(
                 first = CpuUptimeTimes(100.0, 100.0),
                 second = CpuUptimeTimes(200.0, 150.0),
-                cpuCount = 0
-            )
+                cpuCount = 0,
+            ),
         )
     }
 
     @Test
     fun clampsUptimeUsageWhenIdleExceedsAvailableTime() {
-        val usage = calculateCpuUsageFromUptime(
-            first = CpuUptimeTimes(0.0, 0.0),
-            second = CpuUptimeTimes(10.0, 1000.0),
-            cpuCount = 1
-        )
+        val usage =
+            calculateCpuUsageFromUptime(
+                first = CpuUptimeTimes(0.0, 0.0),
+                second = CpuUptimeTimes(10.0, 1000.0),
+                cpuCount = 1,
+            )
         assertEquals(0f, requireNotNull(usage), 0.001f)
     }
 
@@ -191,10 +193,16 @@ class CpuTopologyParserTest {
 
     @Test
     fun cpuTimesTotalCalculation() {
-        val times = CpuTimes(
-            user = 100L, nice = 50L, system = 200L,
-            idle = 300L, iowait = 10L, irq = 5L, softirq = 5L
-        )
+        val times =
+            CpuTimes(
+                user = 100L,
+                nice = 50L,
+                system = 200L,
+                idle = 300L,
+                iowait = 10L,
+                irq = 5L,
+                softirq = 5L,
+            )
         assertEquals(670L, times.total) // 100+50+200+300+10+5+5
     }
 }

@@ -16,7 +16,6 @@ import org.junit.Test
  * 已授权时才返回预期输出；被拒与其它失败必须分开，因为两者给用户的下一步动作不同。
  */
 class RootProbeParserTest {
-
     @Test
     fun `expected output with zero exit code is granted`() {
         assertEquals(
@@ -56,13 +55,14 @@ class RootProbeParserTest {
 
     @Test
     fun `denial hint in output is reported as denied`() {
-        val hints = listOf(
-            "su: permission denied",
-            "Permission Denied",
-            "not allowed",
-            "拒绝授权",
-            "未授权",
-        )
+        val hints =
+            listOf(
+                "su: permission denied",
+                "Permission Denied",
+                "not allowed",
+                "拒绝授权",
+                "未授权",
+            )
         hints.forEach { hint ->
             assertEquals(
                 "hint=$hint",

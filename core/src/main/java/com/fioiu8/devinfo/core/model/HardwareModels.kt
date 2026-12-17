@@ -14,30 +14,32 @@ enum class HardwareDetailPage {
     BATTERY_NETWORK,
     CAMERA,
     SENSORS,
-    MORE
+    MORE,
 }
 
 /** Maps the existing category entry to the page that contains its information. */
-fun InfoCategory.hardwareDetailPage(): HardwareDetailPage = when (this) {
-    InfoCategory.DEVICE, InfoCategory.IDENTIFIERS -> HardwareDetailPage.DEVICE
-    InfoCategory.DISPLAY -> HardwareDetailPage.DISPLAY
-    InfoCategory.SYSTEM, InfoCategory.STORAGE -> HardwareDetailPage.SOC_STORAGE
-    InfoCategory.BATTERY, InfoCategory.NETWORK -> HardwareDetailPage.BATTERY_NETWORK
-    InfoCategory.LOCALE, InfoCategory.APP -> HardwareDetailPage.MORE
-}
+fun InfoCategory.hardwareDetailPage(): HardwareDetailPage =
+    when (this) {
+        InfoCategory.DEVICE, InfoCategory.IDENTIFIERS -> HardwareDetailPage.DEVICE
+        InfoCategory.DISPLAY -> HardwareDetailPage.DISPLAY
+        InfoCategory.SYSTEM, InfoCategory.STORAGE -> HardwareDetailPage.SOC_STORAGE
+        InfoCategory.BATTERY, InfoCategory.NETWORK -> HardwareDetailPage.BATTERY_NETWORK
+        InfoCategory.LOCALE, InfoCategory.APP -> HardwareDetailPage.MORE
+    }
 
 /** Maps each collected item exactly once, splitting sensor and camera inventory into their pages. */
-fun DeviceInfoItem.hardwareDetailPage(): HardwareDetailPage = when {
-    key == "device_soc_manufacturer" || key == "device_soc_model" -> HardwareDetailPage.SOC_STORAGE
-    key == "system_sensor_count" -> HardwareDetailPage.SENSORS
-    key == "network_camera_count" -> HardwareDetailPage.CAMERA
-    category == InfoCategory.DEVICE || category == InfoCategory.IDENTIFIERS -> HardwareDetailPage.DEVICE
-    category == InfoCategory.DISPLAY -> HardwareDetailPage.DISPLAY
-    category == InfoCategory.STORAGE || key.startsWith("system_cpu_") -> HardwareDetailPage.SOC_STORAGE
-    category == InfoCategory.BATTERY -> HardwareDetailPage.BATTERY_NETWORK
-    category == InfoCategory.NETWORK -> HardwareDetailPage.BATTERY_NETWORK
-    else -> HardwareDetailPage.MORE
-}
+fun DeviceInfoItem.hardwareDetailPage(): HardwareDetailPage =
+    when {
+        key == "device_soc_manufacturer" || key == "device_soc_model" -> HardwareDetailPage.SOC_STORAGE
+        key == "system_sensor_count" -> HardwareDetailPage.SENSORS
+        key == "network_camera_count" -> HardwareDetailPage.CAMERA
+        category == InfoCategory.DEVICE || category == InfoCategory.IDENTIFIERS -> HardwareDetailPage.DEVICE
+        category == InfoCategory.DISPLAY -> HardwareDetailPage.DISPLAY
+        category == InfoCategory.STORAGE || key.startsWith("system_cpu_") -> HardwareDetailPage.SOC_STORAGE
+        category == InfoCategory.BATTERY -> HardwareDetailPage.BATTERY_NETWORK
+        category == InfoCategory.NETWORK -> HardwareDetailPage.BATTERY_NETWORK
+        else -> HardwareDetailPage.MORE
+    }
 
 /** Camera characteristics that Android exposes without opening the camera. */
 data class CameraHardwareInfo(
@@ -49,7 +51,7 @@ data class CameraHardwareInfo(
     val physicalHeightMm: Float?,
     val pixelWidth: Int?,
     val pixelHeight: Int?,
-    val sensorOrientationDegrees: Int?
+    val sensorOrientationDegrees: Int?,
 )
 
 /** Static fields for one system sensor. */
@@ -61,7 +63,7 @@ data class SensorHardwareInfo(
     val maxRange: Float?,
     val resolution: Float?,
     val powerMilliAmps: Float?,
-    val minDelayMicros: Int?
+    val minDelayMicros: Int?,
 )
 
 /** Static hardware information for the camera and sensor detail pages. */
@@ -69,12 +71,12 @@ data class HardwareDetailsSnapshot(
     val cameras: List<CameraHardwareInfo> = emptyList(),
     val sensors: List<SensorHardwareInfo> = emptyList(),
     val cameraAccessAvailable: Boolean = true,
-    val sensorAccessAvailable: Boolean = true
+    val sensorAccessAvailable: Boolean = true,
 )
 
 enum class MotionSensorType {
     ACCELEROMETER,
-    GYROSCOPE
+    GYROSCOPE,
 }
 
 /** One timestamped three-axis sensor reading. */
@@ -83,20 +85,20 @@ data class MotionSensorSample(
     val type: MotionSensorType,
     val x: Float,
     val y: Float,
-    val z: Float
+    val z: Float,
 )
 
 /** Latest motion readings and a bounded history for the live sensor page. */
 data class MotionSensorSnapshot(
     val accelerometer: MotionSensorSample? = null,
     val gyroscope: MotionSensorSample? = null,
-    val samples: List<MotionSensorSample> = emptyList()
+    val samples: List<MotionSensorSample> = emptyList(),
 )
 
 /** Keeps only recent motion samples and imposes a hard capacity limit. */
 class MotionSensorSampleBuffer(
     private val windowMillis: Long = WINDOW_MILLIS,
-    private val maxSamples: Int = MAX_SAMPLES
+    private val maxSamples: Int = MAX_SAMPLES,
 ) {
     private val samples = ArrayDeque<MotionSensorSample>()
 
@@ -119,7 +121,7 @@ class MotionSensorSampleBuffer(
         return MotionSensorSnapshot(
             accelerometer = values.lastOrNull { it.type == MotionSensorType.ACCELEROMETER },
             gyroscope = values.lastOrNull { it.type == MotionSensorType.GYROSCOPE },
-            samples = values
+            samples = values,
         )
     }
 

@@ -13,15 +13,16 @@ package com.fioiu8.devinfo.core.privacy
  * `device_android_id`；新增标识符时必须同步登记，避免新字段以明文出现。
  */
 object SensitiveKeys {
-    private val sensitiveKeys = setOf(
-        "device_android_id",
-        "device_serial",
-        "device_oaid",
-        "device_aaid",
-        "device_fingerprint",
-        "device_host",
-        "device_user",
-    )
+    private val sensitiveKeys =
+        setOf(
+            "device_android_id",
+            "device_serial",
+            "device_oaid",
+            "device_aaid",
+            "device_fingerprint",
+            "device_host",
+            "device_user",
+        )
 
     fun isSensitive(key: String): Boolean = key in sensitiveKeys
 }
@@ -34,5 +35,8 @@ const val MASKED_VALUE: String = "********"
  *
  * 只有在用户主动揭示后才返回原值；揭示状态本身不持久化。
  */
-fun displayValue(value: String, key: String, revealed: Boolean): String =
-    if (!revealed && SensitiveKeys.isSensitive(key)) MASKED_VALUE else value
+fun displayValue(
+    value: String,
+    key: String,
+    revealed: Boolean,
+): String = if (!revealed && SensitiveKeys.isSensitive(key)) MASKED_VALUE else value

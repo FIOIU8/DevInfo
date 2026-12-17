@@ -18,7 +18,8 @@ enum class MotionLevel {
     FULL,
     STANDARD,
     MINIMAL,
-    OFF;
+    OFF,
+    ;
 
     val isAnimated: Boolean
         get() = this != OFF
@@ -27,5 +28,7 @@ enum class MotionLevel {
 /**
  * 系统「移除动画」必须覆盖用户设置：无障碍偏好优先于应用内选项。
  */
-fun effectiveMotionLevel(level: MotionLevel, systemAnimationsEnabled: Boolean): MotionLevel =
-    if (systemAnimationsEnabled) level else MotionLevel.OFF
+fun effectiveMotionLevel(
+    level: MotionLevel,
+    systemAnimationsEnabled: Boolean,
+): MotionLevel = if (systemAnimationsEnabled) level else MotionLevel.OFF
